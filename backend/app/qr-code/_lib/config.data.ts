@@ -1,5 +1,5 @@
 /* ============================================================
-   Steps (navigation) + seed-data factory.
+   Park seed-data factory.
    Seed content below is based on real Wonderla Bengaluru rides,
    restaurants and guidelines (wonderla.com). It is only the
    STARTING point for each park — everything is editable per
@@ -19,44 +19,6 @@ export const DEFAULT_LANDING_ICONS: LandingIcons = {
   safety: "🛡️",
   maintenance: "🔧",
 };
-
-/* ---------------- Steps ---------------- */
-
-export type StepKey =
-  | "LANDING"
-  | "PARK_MAP"
-  | "RIDE_EVENT_DETAILS"
-  | "DINING_MENU"
-  | "LIVE_RIDE_WAIT_TIME"
-  | "RIDE_GUIDELINES"
-  | "WAVE_POOL_RAIN_DANCE"
-  | "SAFETY_AND_HYGIENE_INFO"
-  | "MAINTENANCE_LOG";
-
-export type StepValue =
-  | "landing"
-  | "park_map"
-  | "ride_event_detail"
-  | "dining_menu"
-  | "live_ride_wait_time"
-  | "ride_guidlines"
-  | "wave_pool_rain_dance"
-  | "safety_and_hygiene_info"
-  | "maintenance_log";
-
-export const steps: Record<StepKey, StepValue> = {
-  LANDING: "landing",
-  PARK_MAP: "park_map",
-  RIDE_EVENT_DETAILS: "ride_event_detail",
-  DINING_MENU: "dining_menu",
-  LIVE_RIDE_WAIT_TIME: "live_ride_wait_time",
-  RIDE_GUIDELINES: "ride_guidlines",
-  WAVE_POOL_RAIN_DANCE: "wave_pool_rain_dance",
-  SAFETY_AND_HYGIENE_INFO: "safety_and_hygiene_info",
-  MAINTENANCE_LOG: "maintenance_log",
-};
-
-/* ---------------- Seed factory ---------------- */
 
 const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

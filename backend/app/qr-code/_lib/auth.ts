@@ -107,7 +107,3 @@ export function canEditSection(s: Session | null, section: EditSection): boolean
   if (!s || s.role !== "park") return s?.role === "superadmin";
   return s.permissions.includes("all") || s.permissions.includes(section);
 }
-
-export function canUploadParkImage(s: Session | null): boolean {
-  return !!s && (s.role === "superadmin" || s.permissions.includes("all") || s.permissions.length > 0);
-}
