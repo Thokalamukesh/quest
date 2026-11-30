@@ -25,8 +25,3 @@ class WonderlaApp extends StatelessWidget {
     home: const VisitorHome(),
   );
 }
-
-/// Kept as an alias for the project's existing widget-test entry point.
-class WonderlaMapApp extends WonderlaApp {
-  const WonderlaMapApp({super.key});
-}
