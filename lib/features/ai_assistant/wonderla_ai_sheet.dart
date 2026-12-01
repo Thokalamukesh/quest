@@ -5,6 +5,42 @@ import 'package:flutter/material.dart';
 import '../../shared/wonderla_palette.dart';
 import 'wonderla_ai_service.dart';
 
+class _ChikuMascotAvatar extends StatelessWidget {
+  const _ChikuMascotAvatar({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: wonderlaWhite,
+        shape: BoxShape.circle,
+        border: Border.all(color: wonderlaGold, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Transform.scale(
+        scale: 1.24,
+        child: Image.asset(
+          'assets/images/chikku_happy.png',
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Image.asset(
+            'assets/images/wonderla_ai_mascot.png',
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Icon(
+              Icons.auto_awesome_rounded,
+              color: wonderlaCobalt,
+              size: size * 0.5,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Floating Wonderla mascot button ("Ask Chiku") that launches Chiku's
 /// streaming park concierge from Visitor Home or the Park Map.
 class WonderlaAiFab extends StatelessWidget {
@@ -48,25 +84,7 @@ class WonderlaAiFab extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: compact ? 36 : 42,
-                height: compact ? 36 : 42,
-                decoration: BoxDecoration(
-                  color: wonderlaWhite,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: wonderlaGold, width: 1.5),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Image.asset(
-                  'assets/images/wonderla_ai_mascot.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: wonderlaCobalt,
-                    size: 20,
-                  ),
-                ),
-              ),
+              _ChikuMascotAvatar(size: compact ? 38 : 44),
               const SizedBox(width: 9),
               Text(
                 'Ask Chiku',
@@ -513,12 +531,19 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                     ],
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: Image.asset(
-                    'assets/images/wonderla_ai_mascot.png',
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: wonderlaCobalt,
+                  child: Transform.scale(
+                    scale: 1.24,
+                    child: Image.asset(
+                      'assets/images/chikku_happy.png',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Image.asset(
+                        'assets/images/wonderla_ai_mascot.png',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: wonderlaCobalt,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -750,13 +775,20 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
               ],
             ),
             clipBehavior: Clip.antiAlias,
-            child: Image.asset(
-              'assets/images/wonderla_ai_mascot.png',
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Icon(
-                Icons.auto_awesome_rounded,
-                color: wonderlaCobalt,
-                size: 18,
+            child: Transform.scale(
+              scale: 1.24,
+              child: Image.asset(
+                'assets/images/chikku_happy.png',
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Image.asset(
+                  'assets/images/wonderla_ai_mascot.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: wonderlaCobalt,
+                    size: 18,
+                  ),
+                ),
               ),
             ),
           ),

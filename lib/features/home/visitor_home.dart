@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:video_player/video_player.dart';
 
 import '../ai_assistant/wonderla_ai_sheet.dart';
 import '../cms/cms_api.dart';
@@ -50,8 +49,6 @@ List<String> describeParkConfigChanges(
   const overviewKeys = [
     'name',
     'location',
-    'heroImageUrl',
-    'heroVideoUrl',
     'homeShortcuts',
     'homeCardLabels',
     'exploreParkMapImageUrl',
@@ -364,6 +361,105 @@ class _VisitorHomeState extends State<VisitorHome> {
         .toList();
   }
 
+  ({String title, bool titleCase, String imageUrl}) _resolveShortcutMeta(
+    HomeShortcutDefinition shortcut,
+    Map<String, dynamic> config,
+  ) {
+    final labels = config['homeCardLabels'] as Map?;
+    final labelValue = labels == null ? null : labels[shortcut.keyName];
+    final customTitle = labelValue?.toString().trim();
+    final hasCustomTitle = customTitle != null && customTitle.isNotEmpty;
+    return (
+      title: hasCustomTitle ? customTitle : shortcut.label,
+      titleCase: !hasCustomTitle,
+      imageUrl: _imageUrl(
+        shortcut.imageConfigKey == null
+            ? null
+            : config[shortcut.imageConfigKey!]?.toString(),
+      ),
+    );
+  }
+
+  ({
+    List<Color> gradient,
+    List<Color> richGradient,
+    Color iconColor,
+    String badge,
+    String subtitle,
+  })
+  _cardTheme(String keyName) => switch (keyName) {
+    'parkMap' => (
+      gradient: const [Color(0xFFDBEAFE), Color(0xFFBFDBFE)],
+      richGradient: const [Color(0xFF0F2D6B), Color(0xFF1D4ED8)],
+      iconColor: const Color(0xFF1D4ED8),
+      badge: 'MAP',
+      subtitle: 'Live routes',
+    ),
+    'rides' => (
+      gradient: const [Color(0xFFEDE9FE), Color(0xFFDDD6FE)],
+      richGradient: const [Color(0xFF3B1D7A), Color(0xFF6D28D9)],
+      iconColor: const Color(0xFF6D28D9),
+      badge: 'THRILLS',
+      subtitle: 'Rides & waits',
+    ),
+    'events' => (
+      gradient: const [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+      richGradient: const [Color(0xFF92400E), Color(0xFFD97706)],
+      iconColor: const Color(0xFFB45309),
+      badge: 'SHOWS',
+      subtitle: 'Daily schedule',
+    ),
+    'diningMenu' => (
+      gradient: const [Color(0xFFFFEDD5), Color(0xFFFED7AA)],
+      richGradient: const [Color(0xFF9A3412), Color(0xFFEA580C)],
+      iconColor: const Color(0xFFC2410C),
+      badge: 'FOOD',
+      subtitle: 'Menus & veg',
+    ),
+    'liveWaitTimes' => (
+      gradient: const [Color(0xFFDCFCE7), Color(0xFFBBF7D0)],
+      richGradient: const [Color(0xFF065F46), Color(0xFF059669)],
+      iconColor: const Color(0xFF15803D),
+      badge: 'QUEUES',
+      subtitle: 'Wait times',
+    ),
+    'wavePool' => (
+      gradient: const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)],
+      richGradient: const [Color(0xFF075985), Color(0xFF0284C7)],
+      iconColor: const Color(0xFF0369A1),
+      badge: 'WATER',
+      subtitle: 'Wave sessions',
+    ),
+    'rideGuidelines' => (
+      gradient: const [Color(0xFFE0E7FF), Color(0xFFC7D2FE)],
+      richGradient: const [Color(0xFF1E3A8A), Color(0xFF3730A3)],
+      iconColor: const Color(0xFF3730A3),
+      badge: 'RULES',
+      subtitle: 'Height info',
+    ),
+    'safetyHygiene' => (
+      gradient: const [Color(0xFFCCFBF1), Color(0xFF99F6E4)],
+      richGradient: const [Color(0xFF115E59), Color(0xFF0D9488)],
+      iconColor: const Color(0xFF0F766E),
+      badge: 'CARE',
+      subtitle: 'Park safety',
+    ),
+    'maintenanceLog' => (
+      gradient: const [Color(0xFFE2E8F0), Color(0xFFCBD5E1)],
+      richGradient: const [Color(0xFF1E293B), Color(0xFF475569)],
+      iconColor: const Color(0xFF334155),
+      badge: 'STATUS',
+      subtitle: 'Service log',
+    ),
+    _ => (
+      gradient: const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
+      richGradient: const [wonderlaNavy, wonderlaCobalt],
+      iconColor: wonderlaCobalt,
+      badge: 'PARK',
+      subtitle: '',
+    ),
+  };
+
   Widget _tileGrid(
     List<HomeShortcutDefinition> shortcuts,
     Map<String, dynamic> config, {
@@ -371,41 +467,109 @@ class _VisitorHomeState extends State<VisitorHome> {
     required int delayOffset,
   }) {
     if (shortcuts.isEmpty) return const SizedBox.shrink();
-    final columns = MediaQuery.sizeOf(context).width < 355 ? 1 : 2;
-    return GridView.builder(
-      padding: EdgeInsets.zero,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      clipBehavior: Clip.none,
-      itemCount: shortcuts.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        childAspectRatio: columns == 1
-            ? 4.0
-            : compact
-            ? 1.82
-            : 1.7,
-        crossAxisSpacing: compact ? 10 : 14,
-        mainAxisSpacing: compact ? 10 : 16,
-      ),
-      itemBuilder: (context, index) {
-        final shortcut = shortcuts[index];
-        final labels = config['homeCardLabels'] as Map?;
-        final labelValue = labels == null ? null : labels[shortcut.keyName];
-        final customTitle = labelValue?.toString().trim();
-        final hasCustomTitle = customTitle != null && customTitle.isNotEmpty;
-        return ShortcutCard(
-          title: hasCustomTitle ? customTitle : shortcut.label,
-          titleCase: !hasCustomTitle,
-          icon: shortcut.icon,
-          imageUrl: _imageUrl(
-            shortcut.imageConfigKey == null
-                ? null
-                : config[shortcut.imageConfigKey!]?.toString(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gap = compact ? 10.0 : 12.0;
+
+        // Tier 1: Spotlight primary pair (first 2 items, e.g. Park Map & Rides).
+        final spotlightCount = shortcuts.length >= 2 ? 2 : shortcuts.length;
+        final spotlight = shortcuts.sublist(0, spotlightCount);
+        final rest = shortcuts.sublist(spotlightCount);
+
+        // Tier 2: Vibrant square row (3 items on mobile, 4 on wide).
+        final midCols = constraints.maxWidth < 310
+            ? 2
+            : constraints.maxWidth >= 680
+            ? 4
+            : 3;
+        final midCount = rest.length <= midCols ? rest.length : midCols;
+        final middle = rest.sublist(0, midCount);
+        final dock = rest.sublist(midCount);
+
+        Widget buildRow(
+          List<HomeShortcutDefinition> items,
+          Widget Function(HomeShortcutDefinition shortcut, int index) builder,
+        ) => IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                Expanded(child: builder(items[i], i)),
+              ],
+            ],
           ),
-          delay: (delayOffset + index) * 45,
-          compact: compact,
-          onTap: () => _openSection(shortcut),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            buildRow(spotlight, (shortcut, i) {
+              final meta = _resolveShortcutMeta(shortcut, config);
+              final theme = _cardTheme(shortcut.keyName);
+              return _SpotlightTile(
+                title: meta.title,
+                titleCase: meta.titleCase,
+                badge: theme.badge,
+                subtitle: theme.subtitle,
+                icon: shortcut.icon,
+                imageUrl: meta.imageUrl,
+                gradient: theme.richGradient,
+                compact: compact,
+                delay: (delayOffset + i) * 40,
+                onTap: () => _openSection(shortcut),
+              );
+            }),
+            if (middle.isNotEmpty) ...[
+              SizedBox(height: gap),
+              buildRow(middle, (shortcut, i) {
+                final meta = _resolveShortcutMeta(shortcut, config);
+                final theme = _cardTheme(shortcut.keyName);
+                return ShortcutCard(
+                  title: meta.title,
+                  titleCase: meta.titleCase,
+                  icon: shortcut.icon,
+                  imageUrl: meta.imageUrl,
+                  accentGradient: theme.gradient,
+                  accentIconColor: theme.iconColor,
+                  delay: (delayOffset + spotlight.length + i) * 40,
+                  compact: compact,
+                  onTap: () => _openSection(shortcut),
+                );
+              }),
+            ],
+            if (dock.isNotEmpty) ...[
+              SizedBox(height: gap),
+              for (var r = 0; r < dock.length; r += 2) ...[
+                if (r > 0) SizedBox(height: gap),
+                buildRow(
+                  dock.sublist(r, (r + 2).clamp(0, dock.length)),
+                  (shortcut, i) {
+                    final meta = _resolveShortcutMeta(shortcut, config);
+                    final theme = _cardTheme(shortcut.keyName);
+                    return ShortcutCard(
+                      title: meta.title,
+                      titleCase: meta.titleCase,
+                      icon: shortcut.icon,
+                      imageUrl: meta.imageUrl,
+                      accentGradient: theme.gradient,
+                      accentIconColor: theme.iconColor,
+                      horizontal: true,
+                      delay:
+                          (delayOffset +
+                              spotlight.length +
+                              middle.length +
+                              r +
+                              i) *
+                          40,
+                      compact: compact,
+                      onTap: () => _openSection(shortcut),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ],
         );
       },
     );
@@ -436,120 +600,136 @@ class _VisitorHomeState extends State<VisitorHome> {
       floatingActionButton: WonderlaAiFab(
         onTap: () => _openAiAssistant(cfg),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final heroHeight = constraints.maxWidth < 560
-                          ? 320.0
-                          : 360.0;
-                      const overlap = 58.0;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: heroHeight,
-                            child: _HeroCard(
-                              imageUrl: _imageUrl(
-                                cfg['heroImageUrl']?.toString(),
-                              ),
-                              videoUrl: _imageUrl(
-                                cfg['heroVideoUrl']?.toString(),
-                              ),
-                            ),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFEFF4FB), Color(0xFFF8FAFE)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final parkShortName =
+                            (cfg['name']?.toString().trim() ?? '').replaceFirst(
+                              RegExp(r'^wonderla\s+', caseSensitive: false),
+                              '',
+                            );
+                        final shortcuts = _configuredShortcuts(cfg);
+                        final horizontalPad = compactHome ? 14.0 : 24.0;
+                        return Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPad,
+                            14,
+                            horizontalPad,
+                            84,
                           ),
-                          Padding(
-                            padding: EdgeInsets.only(top: heroHeight - overlap),
-                            child: Container(
-                              padding: EdgeInsets.fromLTRB(
-                                compactHome ? 18 : 28,
-                                26,
-                                compactHome ? 18 : 28,
-                                40,
-                              ),
-                              decoration: const BoxDecoration(
-                                color: Color(0xffeaf1f8),
-                                borderRadius: BorderRadius.vertical(
-                                  top: Radius.circular(42),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Color(0x26344a64),
-                                    blurRadius: 30,
-                                    spreadRadius: 1,
-                                    offset: Offset(0, -12),
-                                  ),
-                                  BoxShadow(
-                                    color: Color(0x12344a64),
-                                    blurRadius: 10,
-                                    offset: Offset(0, -3),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Explore Wonderla',
-                                          style: TextStyle(
-                                            color: _navy,
-                                            fontSize: compactHome ? 25 : 29,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: -.5,
-                                          ),
+                                  Image.asset(
+                                    'assets/images/wonderla_logo.webp',
+                                    height: compactHome ? 40 : 48,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, _, _) => const Text(
+                                      'WONDERLA',
+                                      style: TextStyle(
+                                        color: wonderlaNavy,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 20,
+                                      ),
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  if (parkShortName.isNotEmpty)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: wonderlaBorder,
                                         ),
                                       ),
-                                    ],
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: const BoxDecoration(
+                                              color: wonderlaSuccess,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            parkShortName,
+                                            style: const TextStyle(
+                                              color: wonderlaNavy,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              _liveHighlightsStrip(cfg),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 4,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: wonderlaGold,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
                                   ),
-                                  _liveHighlightsStrip(cfg),
-                                  const SizedBox(height: 18),
-                                  _tileGrid(
-                                    _configuredShortcuts(cfg),
-                                    cfg,
-                                    compact: constraints.maxWidth < 520,
-                                    delayOffset: 0,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Explore Wonderla',
+                                      style: TextStyle(
+                                        color: _navy,
+                                        fontSize: compactHome ? 19 : 22,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -.3,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 10),
+                              _tileGrid(
+                                shortcuts,
+                                cfg,
+                                compact: constraints.maxWidth < 520,
+                                delayOffset: 0,
+                              ),
+                            ],
                           ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 27, 22, 26),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Have a Wonder-ful day!',
-                            style: TextStyle(
-                              color: wonderlaMuted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: .1,
-                            ),
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -570,7 +750,7 @@ class _VisitorHomeState extends State<VisitorHome> {
           return const SizedBox.shrink();
         }
         return Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.only(top: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -585,49 +765,64 @@ class _VisitorHomeState extends State<VisitorHome> {
                         : cfg['exploreEventsImageUrl']?.toString();
                     final activityImageUrl = _imageUrl(rawActivityImage);
                     Widget fallbackIcon() => Container(
-                      width: 46,
-                      height: 46,
+                      width: 50,
+                      height: 50,
                       decoration: BoxDecoration(
                         color: nextActivity.isWaterActivity
-                            ? const Color(0xFFE6F6FE)
-                            : const Color(0xFFFFF4D6),
-                        borderRadius: BorderRadius.circular(13),
+                            ? const Color(0xFFE0F2FE)
+                            : const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
                         ParkScheduleHelper.iconFor(nextActivity),
                         color: nextActivity.isWaterActivity
-                            ? const Color(0xFF0284C7)
+                            ? const Color(0xFF0369A1)
                             : wonderlaNavy,
-                        size: 22,
+                        size: 24,
                       ),
                     );
-                    return Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () {
-                          final shortcut = nextActivity.isWaterActivity
-                              ? HomeShortcutCatalog.byKey('wavePool')
-                              : HomeShortcutCatalog.byKey('events');
-                          if (shortcut != null) _openSection(shortcut);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: wonderlaBorder),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x10102454),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
                           ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: wonderlaBorder),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(13),
-                                child: SizedBox(
-                                  width: 46,
-                                  height: 46,
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            final shortcut = nextActivity.isWaterActivity
+                                ? HomeShortcutCatalog.byKey('wavePool')
+                                : HomeShortcutCatalog.byKey('events');
+                            if (shortcut != null) _openSection(shortcut);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: wonderlaBorder,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
                                   child: activityImageUrl.isNotEmpty
                                       ? Image.network(
                                           activityImageUrl,
@@ -637,69 +832,76 @@ class _VisitorHomeState extends State<VisitorHome> {
                                         )
                                       : fallbackIcon(),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 7,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: wonderlaGold,
-                                            borderRadius: BorderRadius.circular(
-                                              8,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 3,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: wonderlaGold,
+                                              borderRadius:
+                                                  BorderRadius.circular(7),
+                                            ),
+                                            child: const Text(
+                                              'UP NEXT',
+                                              style: TextStyle(
+                                                color: wonderlaNavy,
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.5,
+                                              ),
                                             ),
                                           ),
-                                          child: const Text(
-                                            'UP NEXT',
-                                            style: TextStyle(
-                                              color: wonderlaNavy,
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.4,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 7),
-                                        Flexible(
-                                          child: Text(
+                                          Text(
                                             '${nextActivity.timeLabel} · ${nextActivity.countdownLabel}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               color: wonderlaCobalt,
-                                              fontSize: 12,
+                                              fontSize: 11.5,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      nextActivity.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: wonderlaNavy,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w900,
+                                        ],
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        nextActivity.title,
+                                        style: const TextStyle(
+                                          color: wonderlaNavy,
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                color: wonderlaMuted,
-                              ),
-                            ],
+                                const SizedBox(width: 8),
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEEF4FF),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: wonderlaCobalt,
+                                    size: 17,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -707,7 +909,7 @@ class _VisitorHomeState extends State<VisitorHome> {
                   },
                 ),
               if (shortestWait != null || savedCount > 0) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -716,6 +918,9 @@ class _VisitorHomeState extends State<VisitorHome> {
                       _homeQuickPill(
                         icon: Icons.bolt_rounded,
                         iconColor: wonderlaSuccess,
+                        textColor: wonderlaNavy,
+                        backgroundColor: const Color(0xFFECFDF5),
+                        borderColor: const Color(0xFFA7F3D0),
                         label:
                             'Shortest wait: ${shortestWait.title} · ${shortestWait.minutes}m',
                         onTap: () {
@@ -729,6 +934,9 @@ class _VisitorHomeState extends State<VisitorHome> {
                       _homeQuickPill(
                         icon: Icons.favorite_rounded,
                         iconColor: wonderlaFlagRed,
+                        textColor: wonderlaNavy,
+                        backgroundColor: const Color(0xFFFFF1F2),
+                        borderColor: const Color(0xFFFECDD3),
                         label: 'My Day · $savedCount saved',
                         onTap: () => _openParkMap(cfg),
                       ),
@@ -747,17 +955,20 @@ class _VisitorHomeState extends State<VisitorHome> {
     required Color iconColor,
     required String label,
     required VoidCallback onTap,
+    Color textColor = wonderlaNavy,
+    Color backgroundColor = Colors.white,
+    Color borderColor = wonderlaBorder,
   }) => Material(
-    color: Colors.white,
+    color: backgroundColor,
     borderRadius: BorderRadius.circular(18),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7.5),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: wonderlaBorder),
+          border: Border.all(color: borderColor),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -767,10 +978,8 @@ class _VisitorHomeState extends State<VisitorHome> {
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: wonderlaNavy,
+                style: TextStyle(
+                  color: textColor,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -880,8 +1089,6 @@ class _VisitorHomeState extends State<VisitorHome> {
                                   children: [
                                     Text(
                                       p['name']?.toString() ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: _navy,
                                         fontSize: 16.5,
@@ -900,8 +1107,6 @@ class _VisitorHomeState extends State<VisitorHome> {
                                         Expanded(
                                           child: Text(
                                             p['location']?.toString() ?? '',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               color: wonderlaMuted,
                                               fontSize: 13,
@@ -1016,218 +1221,232 @@ class _VisitorHomeState extends State<VisitorHome> {
   );
 }
 
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.imageUrl,
-    required this.videoUrl,
-  });
-  final String imageUrl, videoUrl;
+class _PressableCard extends StatefulWidget {
+  const _PressableCard({required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 560;
-      final cardHeight = compact ? 320.0 : 360.0;
-      final headlineSize = compact ? 29.0 : 40.0;
-      return Container(
-        height: cardHeight,
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(compact ? 0 : 28),
-          color: wonderlaNavy,
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x26071a3d),
-              blurRadius: 24,
-              offset: Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [wonderlaNavy, wonderlaCobalt],
-                ),
-              ),
-            ),
-            if (imageUrl.isNotEmpty)
-              Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(),
-              ),
-            if (videoUrl.isNotEmpty) _HeroVideoBackground(url: videoUrl),
-            // Soft cinematic scrim so the golden headline pops cleanly while
-            // keeping the park photo vivid and clear.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.0, 0.45, 1.0],
-                  colors: [
-                    Color(0x42071A3D),
-                    Color(0x52071A3D),
-                    Color(0xAA071A3D),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              left: compact ? 16 : 28,
-              right: compact ? 16 : 28,
-              top: 12,
-              bottom: 62,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _HeroGoldHeadlineLine(
-                      text: "INDIA'S LARGEST",
-                      fontSize: headlineSize,
-                    ),
-                    SizedBox(height: compact ? 2 : 4),
-                    _HeroGoldHeadlineLine(
-                      text: 'AMUSEMENT PARK CHAIN!',
-                      fontSize: headlineSize,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+  State<_PressableCard> createState() => _PressableCardState();
+}
+
+class _PressableCardState extends State<_PressableCard> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => setState(() => _pressed = true),
+    onPointerUp: (_) => setState(() => _pressed = false),
+    onPointerCancel: (_) => setState(() => _pressed = false),
+    child: AnimatedScale(
+      scale: _pressed ? 0.965 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: widget.child,
+    ),
   );
 }
 
-class _HeroGoldHeadlineLine extends StatelessWidget {
-  const _HeroGoldHeadlineLine({
-    required this.text,
-    required this.fontSize,
+class _SpotlightTile extends StatelessWidget {
+  const _SpotlightTile({
+    required this.title,
+    required this.titleCase,
+    required this.badge,
+    required this.subtitle,
+    required this.icon,
+    required this.imageUrl,
+    required this.gradient,
+    required this.compact,
+    required this.delay,
+    required this.onTap,
   });
 
-  final String text;
-  final double fontSize;
+  final String title;
+  final bool titleCase;
+  final String badge;
+  final String subtitle;
+  final IconData icon;
+  final String imageUrl;
+  final List<Color> gradient;
+  final bool compact;
+  final int delay;
+  final VoidCallback? onTap;
 
-  @override
-  Widget build(BuildContext context) {
-    final baseStyle = TextStyle(
-      fontSize: fontSize,
-      fontWeight: FontWeight.w900,
-      height: 1.08,
-      letterSpacing: 1.0,
-    );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: baseStyle.copyWith(
-              foreground: Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 3.4
-                ..strokeJoin = StrokeJoin.round
-                ..color = const Color(0xFFFFEE4A),
-              shadows: const [
-                Shadow(
-                  color: Color(0x99FFE633),
-                  blurRadius: 14,
-                ),
-                Shadow(
-                  color: Color(0xA6071A3D),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
+  String _titleCase(String value) => value
+      .split(' ')
+      .map(
+        (word) => word == '&' || word.isEmpty
+            ? word
+            : '${word[0]}${word.substring(1).toLowerCase()}',
+      )
+      .join(' ');
+
+  Widget _fallbackArt() => Stack(
+    fit: StackFit.expand,
+    children: [
+      DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: gradient,
           ),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: baseStyle.copyWith(
-              color: const Color(0xFFD9A908),
-            ),
-          ),
-        ],
+        ),
       ),
-    );
-  }
-}
-
-class _HeroVideoBackground extends StatefulWidget {
-  const _HeroVideoBackground({required this.url});
-  final String url;
-
-  @override
-  State<_HeroVideoBackground> createState() => _HeroVideoBackgroundState();
-}
-
-class _HeroVideoBackgroundState extends State<_HeroVideoBackground> {
-  VideoPlayerController? _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  @override
-  void didUpdateWidget(covariant _HeroVideoBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) _start();
-  }
-
-  Future<void> _start() async {
-    final old = _controller;
-    _controller = null;
-    await old?.dispose();
-    final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-    try {
-      await controller.initialize();
-      await controller.setLooping(true);
-      await controller.setVolume(0);
-      await controller.play();
-      if (!mounted) {
-        await controller.dispose();
-        return;
-      }
-      setState(() => _controller = controller);
-    } catch (_) {
-      await controller.dispose();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
+      Positioned(
+        right: -14,
+        top: -12,
+        child: Icon(
+          icon,
+          size: 92,
+          color: Colors.white.withValues(alpha: .12),
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) {
-      return const SizedBox.expand();
-    }
-    return FittedBox(
-      fit: BoxFit.cover,
-      child: SizedBox(
-        width: controller.value.size.width,
-        height: controller.value.size.height,
-        child: VideoPlayer(controller),
+    final displayTitle = titleCase ? _titleCase(title) : title;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: .96, end: 1),
+      duration: Duration(milliseconds: 280 + delay),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) =>
+          Transform.scale(scale: value, child: child),
+      child: _PressableCard(
+        child: Container(
+          constraints: BoxConstraints(minHeight: compact ? 126 : 142),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x220A1B42),
+                blurRadius: 16,
+                offset: Offset(0, 7),
+              ),
+            ],
+          ),
+          child: Material(
+            color: gradient.first,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _fallbackArt()),
+                  if (imageUrl.isNotEmpty)
+                    Positioned.fill(
+                      child: Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => _fallbackArt(),
+                      ),
+                    ),
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0.0, 0.45, 1.0],
+                          colors: [
+                            Color(0x1E071534),
+                            Color(0x52071534),
+                            Color(0xE6071534),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.all(compact ? 12 : 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .20),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: .28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(icon, color: wonderlaGold, size: 13),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    badge,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.6,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              width: 26,
+                              height: 26,
+                              decoration: const BoxDecoration(
+                                color: wonderlaGold,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.arrow_forward_rounded,
+                                color: wonderlaNavy,
+                                size: 15,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              displayTitle,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: compact ? 16 : 18,
+                                height: 1.12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            if (subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: .84),
+                                  fontSize: compact ? 11 : 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1243,6 +1462,9 @@ class ShortcutCard extends StatelessWidget {
     required this.delay,
     required this.compact,
     required this.onTap,
+    this.accentGradient = const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
+    this.accentIconColor = wonderlaCobalt,
+    this.horizontal = false,
   });
 
   final String title;
@@ -1252,6 +1474,9 @@ class ShortcutCard extends StatelessWidget {
   final int delay;
   final bool compact;
   final VoidCallback? onTap;
+  final List<Color> accentGradient;
+  final Color accentIconColor;
+  final bool horizontal;
 
   String _titleCase(String value) => value
       .split(' ')
@@ -1262,102 +1487,142 @@ class ShortcutCard extends StatelessWidget {
       )
       .join(' ');
 
-  Widget _tileImage(double size) {
-    Widget fallback() => Container(
-      color: const Color(0xffe9efff),
-      alignment: Alignment.center,
-      child: Icon(icon, color: wonderlaCobalt, size: size * .55),
-    );
-    if (imageUrl.isEmpty) return fallback();
+  Widget _visualFallback({double iconSize = 26}) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: accentGradient,
+      ),
+    ),
+    child: Center(
+      child: Container(
+        width: iconSize + 18,
+        height: iconSize + 18,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .82),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: accentIconColor.withValues(alpha: .16),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Icon(icon, color: accentIconColor, size: iconSize),
+      ),
+    ),
+  );
+
+  Widget _mediaBox({required double iconSize}) {
+    if (imageUrl.isEmpty) return _visualFallback(iconSize: iconSize);
     return Image.network(
       imageUrl,
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback(),
+      errorBuilder: (_, _, _) => _visualFallback(iconSize: iconSize),
     );
   }
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: .96, end: 1),
-    duration: Duration(milliseconds: 360 + delay),
-    curve: Curves.easeOutCubic,
-    builder: (context, value, child) =>
-        Transform.scale(scale: value, child: child),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final imageSize = (constraints.maxWidth * .22).clamp(34.0, 44.0);
-        return Container(
+  Widget build(BuildContext context) {
+    final displayTitle = titleCase ? _titleCase(title) : title;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: .96, end: 1),
+      duration: Duration(milliseconds: 280 + delay),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) =>
+          Transform.scale(scale: value, child: child),
+      child: _PressableCard(
+        child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(23),
-            border: Border.all(color: const Color(0xfffbfdff), width: 1.2),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: wonderlaBorder),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x183a5069),
-                blurRadius: 16,
-                spreadRadius: 1,
-                offset: Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Color(0x0c3a5069),
-                blurRadius: 5,
-                offset: Offset(0, 2),
+                color: Color(0x14102454),
+                blurRadius: 14,
+                offset: Offset(0, 5),
               ),
             ],
           ),
           child: Material(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(23),
+            borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onTap,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 6 : 12,
-                  vertical: compact ? 6 : 12,
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox.square(
-                        dimension: imageSize,
-                        child: _tileImage(imageSize),
+              child: horizontal
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
                       ),
-                    ),
-                    SizedBox(width: compact ? 6 : 10),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Text(
-                            titleCase ? _titleCase(title) : title,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _navy,
-                              fontSize: compact ? 12 : 14,
-                              height: 1.04,
-                              fontWeight: FontWeight.w900,
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: _mediaBox(iconSize: 20),
                             ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              displayTitle,
+                              style: TextStyle(
+                                color: _navy,
+                                fontSize: compact ? 12.5 : 13.5,
+                                height: 1.15,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: wonderlaMuted,
+                            size: compact ? 18 : 20,
                           ),
                         ],
                       ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          height: compact ? 62 : 74,
+                          child: _mediaBox(iconSize: compact ? 24 : 28),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 6 : 10,
+                                vertical: compact ? 8 : 10,
+                              ),
+                              child: Text(
+                                displayTitle,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: _navy,
+                                  fontSize: compact ? 12 : 13.5,
+                                  height: 1.16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: _navy,
-                      size: compact ? 22 : 25,
-                    ),
-                  ],
-                ),
-              ),
             ),
           ),
-        );
-      },
-    ),
-  );
+        ),
+      ),
+    );
+  }
 }

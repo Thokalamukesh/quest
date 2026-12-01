@@ -1464,7 +1464,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Brand & welcome banner media',
+                            'Brand media',
                             style: TextStyle(
                               color: _ink,
                               fontWeight: FontWeight.w800,
@@ -1472,7 +1472,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                             ),
                           ),
                           Text(
-                            'Logo and hero visuals shown at the top of the visitor home screen.',
+                            'Park logo used across this park configuration.',
                             style: TextStyle(
                               color: wonderlaMuted,
                               fontSize: 12.5,
@@ -1484,58 +1484,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final logoPicker = _ImagePickerField(
-                      api: widget.api,
-                      parkSlug: _selectedSlug!,
-                      label: 'Park logo',
-                      value: cfg['logoUrl']?.toString() ?? '',
-                      onChanged: (v) => setState(() {
-                        cfg['logoUrl'] = v;
-                        _markDirty();
-                      }),
-                    );
-                    final heroPicker = _ImagePickerField(
-                      api: widget.api,
-                      parkSlug: _selectedSlug!,
-                      label: 'Welcome banner image',
-                      value: cfg['heroImageUrl']?.toString() ?? '',
-                      onChanged: (v) => setState(() {
-                        cfg['heroImageUrl'] = v;
-                        _markDirty();
-                      }),
-                    );
-                    if (constraints.maxWidth >= 740) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: logoPicker),
-                          const SizedBox(width: 16),
-                          Expanded(child: heroPicker),
-                        ],
-                      );
-                    }
-                    return Column(
-                      children: [
-                        logoPicker,
-                        const SizedBox(height: 14),
-                        heroPicker,
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                _VideoPickerField(
+                _ImagePickerField(
                   api: widget.api,
                   parkSlug: _selectedSlug!,
-                  label: 'Welcome banner video (optional — replaces banner image)',
-                  value: cfg['heroVideoUrl']?.toString() ?? '',
+                  label: 'Park logo',
+                  value: cfg['logoUrl']?.toString() ?? '',
                   onChanged: (v) => setState(() {
-                    cfg['heroVideoUrl'] = v;
+                    cfg['logoUrl'] = v;
                     _markDirty();
                   }),
-                  onUploaded: (_) => _savePark(),
                 ),
               ],
             ),

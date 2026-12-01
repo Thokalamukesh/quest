@@ -299,9 +299,9 @@ void main() {
   });
 
   testWidgets(
-    'VisitorHome shows glowing INDIA\'S LARGEST AMUSEMENT PARK CHAIN! hero without park name or change-park button',
+    'VisitorHome renders clean Bento home without hero banner and without overflow on narrow phones',
     (tester) async {
-      tester.view.physicalSize = const Size(430, 860);
+      tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
@@ -313,12 +313,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text("INDIA'S LARGEST"), findsWidgets);
-      expect(find.text('AMUSEMENT PARK CHAIN!'), findsWidgets);
-      expect(find.text('Wonderla Bengaluru'), findsNothing);
+      expect(find.text("INDIA'S LARGEST"), findsNothing);
+      expect(find.text('AMUSEMENT PARK CHAIN!'), findsNothing);
+      expect(find.text('Explore Wonderla'), findsOneWidget);
+      expect(find.text('Search rides, food, or ask Chiku…'), findsNothing);
       expect(find.text('Parks'), findsNothing);
       expect(find.textContaining('Park guide updated'), findsNothing);
       expect(find.text('Ask Chiku'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WonderlaAiFab),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
