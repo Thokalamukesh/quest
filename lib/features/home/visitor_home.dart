@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../ai_assistant/wonderla_ai_sheet.dart';
 import '../cms/cms_api.dart';
@@ -22,6 +23,34 @@ part 'visitor_section_screen.dart';
 const _navy = wonderlaNavy;
 const _pale = wonderlaCream;
 const _white = wonderlaWhite;
+
+TextStyle _displayText({
+  required Color color,
+  required double fontSize,
+  FontWeight fontWeight = FontWeight.w900,
+  double? height,
+  double? letterSpacing,
+}) => GoogleFonts.outfit(
+  color: color,
+  fontSize: fontSize,
+  fontWeight: fontWeight,
+  height: height,
+  letterSpacing: letterSpacing,
+);
+
+TextStyle _uiText({
+  required Color color,
+  required double fontSize,
+  FontWeight fontWeight = FontWeight.w800,
+  double? height,
+  double? letterSpacing,
+}) => GoogleFonts.plusJakartaSans(
+  color: color,
+  fontSize: fontSize,
+  fontWeight: fontWeight,
+  height: height,
+  letterSpacing: letterSpacing,
+);
 
 /// Compares two CMS park config payloads and returns human-readable labels for
 /// every section that changed so visitors can be notified live.
@@ -620,7 +649,7 @@ class _VisitorHomeState extends State<VisitorHome> {
               final contentWidth =
                   (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 1400.0);
               final expandToFill =
-                  viewport.maxHeight >= 560 && shortcuts.length <= 9;
+                  viewport.maxHeight >= 660 && shortcuts.length <= 9;
 
               final grid = _tileGrid(
                 shortcuts,
@@ -636,7 +665,7 @@ class _VisitorHomeState extends State<VisitorHome> {
                   horizontalPad,
                   12,
                   horizontalPad,
-                  16,
+                  76,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -648,11 +677,10 @@ class _VisitorHomeState extends State<VisitorHome> {
                           'assets/images/wonderla_logo.webp',
                           height: compactHome ? 40 : 48,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Text(
+                          errorBuilder: (_, _, _) => Text(
                             'WONDERLA',
-                            style: TextStyle(
+                            style: _displayText(
                               color: wonderlaNavy,
-                              fontWeight: FontWeight.w900,
                               fontSize: 20,
                             ),
                           ),
@@ -683,10 +711,9 @@ class _VisitorHomeState extends State<VisitorHome> {
                                 const SizedBox(width: 6),
                                 Text(
                                   parkShortName,
-                                  style: const TextStyle(
+                                  style: _uiText(
                                     color: wonderlaNavy,
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ],
@@ -695,7 +722,7 @@ class _VisitorHomeState extends State<VisitorHome> {
                       ],
                     ),
                     _liveHighlightsStrip(cfg),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Container(
@@ -710,10 +737,9 @@ class _VisitorHomeState extends State<VisitorHome> {
                         Expanded(
                           child: Text(
                             'Explore Wonderla',
-                            style: TextStyle(
+                            style: _displayText(
                               color: _navy,
-                              fontSize: compactHome ? 19 : 22,
-                              fontWeight: FontWeight.w900,
+                              fontSize: compactHome ? 20 : 23,
                               letterSpacing: -.3,
                             ),
                           ),
@@ -881,10 +907,10 @@ class _VisitorHomeState extends State<VisitorHome> {
                                       const SizedBox(height: 3),
                                       Text(
                                         nextActivity.title,
-                                        style: const TextStyle(
+                                        style: _displayText(
                                           color: wonderlaNavy,
-                                          fontSize: 15.5,
-                                          fontWeight: FontWeight.w900,
+                                          fontSize: 16,
+                                          letterSpacing: -0.2,
                                         ),
                                       ),
                                     ],
@@ -1416,26 +1442,26 @@ class _SpotlightTile extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 6),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               displayTitle,
-                              style: TextStyle(
+                              style: _displayText(
                                 color: Colors.white,
-                                fontSize: compact ? 16 : 18,
-                                height: 1.12,
-                                fontWeight: FontWeight.w900,
+                                fontSize: compact ? 16.5 : 19,
+                                height: 1.1,
+                                letterSpacing: -0.2,
                               ),
                             ),
                             if (subtitle.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(
                                 subtitle,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .84),
+                                style: _uiText(
+                                  color: Colors.white.withValues(alpha: .86),
                                   fontSize: compact ? 11 : 12,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1579,10 +1605,11 @@ class ShortcutCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               displayTitle,
-                              style: TextStyle(
+                              style: _uiText(
                                 color: _navy,
                                 fontSize: compact ? 12.5 : 13.5,
                                 height: 1.15,
+                                letterSpacing: -0.1,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
@@ -1620,10 +1647,11 @@ class ShortcutCard extends StatelessWidget {
                               child: Text(
                                 displayTitle,
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: _uiText(
                                   color: _navy,
                                   fontSize: compact ? 12 : 13.5,
                                   height: 1.16,
+                                  letterSpacing: -0.1,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),

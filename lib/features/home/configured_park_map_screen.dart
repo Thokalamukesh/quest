@@ -13,6 +13,7 @@ import '../cms/cms_api.dart';
 import '../park_map/models/map_place.dart';
 import '../park_map/models/park_discovery_item.dart';
 import '../park_map/models/park_map_config.dart';
+import '../park_map/services/live_route_tracker.dart';
 import '../park_map/services/location_service.dart';
 import '../park_map/services/open_street_map_service.dart';
 import '../park_map/services/saved_places_store.dart';
@@ -92,6 +93,11 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
   bool _gpsLoading = false;
   bool _refreshing = false;
   bool _routing = false;
+  bool _rerouting = false;
+  bool _arrived = false;
+  DateTime? _lastRerouteAt;
+  String? _rerouteBannerMessage;
+  Timer? _rerouteBannerTimer;
   bool _mapReady = false;
   bool _mapExpanded = false;
   bool _showMarkerLabels = false;
@@ -462,8 +468,9 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       (position) {
         if (!mounted) return;
         final next = LatLng(position.latitude, position.longitude);
+        final nearPark = _isNearPark(next);
         setState(() {
-          _visitorPosition = _isNearPark(next) ? next : null;
+          _visitorPosition = nearPark ? next : null;
           _locationMessage = _visitorPosition == null
               ? 'You are outside the park area. Showing the park map.'
               : null;
@@ -472,6 +479,10 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
             _mapReady &&
             _configuredCenter != null) {
           _controller.move(_configuredCenter!, 16);
+          return;
+        }
+        if (_visitorPosition != null) {
+          _handleLiveRouteTracking(_visitorPosition!);
         }
       },
       onError: (_) {
@@ -480,6 +491,90 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
         }
       },
     );
+  }
+
+  void _handleLiveRouteTracking(LatLng currentPosition) {
+    final target = _activeDirectionsItem;
+    final activeRoute = _route;
+    final destination = target?.position;
+    if (target == null || activeRoute == null || destination == null) return;
+
+    final evaluation = LiveRouteTracker.evaluate(
+      currentPosition: currentPosition,
+      destination: destination,
+      routePoints: activeRoute.points,
+    );
+
+    if (evaluation.status == LiveRouteStatus.arrived) {
+      if (!_arrived) {
+        _rerouteBannerTimer?.cancel();
+        setState(() {
+          _arrived = true;
+          _rerouting = false;
+          _rerouteBannerMessage = 'You have arrived at ${target.name}!';
+        });
+      }
+      return;
+    }
+
+    if (_arrived) {
+      setState(() {
+        _arrived = false;
+        _rerouteBannerMessage = null;
+      });
+    }
+
+    if (evaluation.status == LiveRouteStatus.offRoute &&
+        LiveRouteTracker.shouldTriggerReroute(
+          now: DateTime.now(),
+          lastRerouteAt: _lastRerouteAt,
+          isAlreadyRerouting: _routing || _rerouting,
+        )) {
+      unawaited(_rerouteFromCurrentPosition(target, currentPosition));
+    }
+  }
+
+  Future<void> _rerouteFromCurrentPosition(
+    ParkDiscoveryItem item,
+    LatLng origin,
+  ) async {
+    final destination = item.position;
+    if (destination == null) return;
+    final requestId = ++_routeRequestId;
+    _lastRerouteAt = DateTime.now();
+    _rerouteBannerTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _rerouting = true;
+        _arrived = false;
+        _routeError = null;
+        _rerouteBannerMessage = 'Off route · Rerouting from your new path…';
+      });
+    }
+    try {
+      final updatedRoute = await _routingService.findWalkingRoute(
+        from: origin,
+        to: destination,
+        mode: _routeMode,
+      );
+      if (!mounted || requestId != _routeRequestId) return;
+      setState(() {
+        _route = updatedRoute;
+        _rerouting = false;
+        _rerouteBannerMessage = 'New walking route updated';
+      });
+      _rerouteBannerTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted && !_arrived && !_rerouting) {
+          setState(() => _rerouteBannerMessage = null);
+        }
+      });
+    } catch (_) {
+      if (!mounted || requestId != _routeRequestId) return;
+      setState(() {
+        _rerouting = false;
+        _rerouteBannerMessage = null;
+      });
+    }
   }
 
   bool _isNearPark(LatLng point) {
@@ -496,6 +591,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
 
   @override
   void dispose() {
+    _rerouteBannerTimer?.cancel();
     SavedPlacesStore.instance.removeListener(_onSavedChanged);
     _positionSubscription?.cancel();
     _searchController.dispose();
@@ -730,12 +826,17 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
 
   void _startDirectionsTo(ParkDiscoveryItem item) {
     _routeRequestId++;
+    _rerouteBannerTimer?.cancel();
     setState(() {
       _selected = item;
       _activeDirectionsItem = item;
       _route = null;
       _routeError = null;
       _routing = false;
+      _rerouting = false;
+      _arrived = false;
+      _rerouteBannerMessage = null;
+      _lastRerouteAt = null;
     });
     final position = item.position;
     if (position == null) {
@@ -1928,6 +2029,62 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                     color: wonderlaMuted,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_rerouteBannerMessage != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: _arrived
+                  ? const Color(0xFFECFDF5)
+                  : _rerouting
+                  ? const Color(0xFFFFF8E6)
+                  : const Color(0xFFE8F0FE),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _arrived
+                    ? const Color(0xFFA7F3D0)
+                    : _rerouting
+                    ? const Color(0xFFFDE68A)
+                    : const Color(0xFFBFDBFE),
+              ),
+            ),
+            child: Row(
+              children: [
+                if (_rerouting)
+                  const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: wonderlaWarning,
+                    ),
+                  )
+                else
+                  Icon(
+                    _arrived
+                        ? Icons.flag_circle_rounded
+                        : Icons.alt_route_rounded,
+                    size: 18,
+                    color: _arrived ? wonderlaSuccess : wonderlaCobalt,
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _rerouteBannerMessage!,
+                    style: TextStyle(
+                      color: _arrived
+                          ? wonderlaSuccess
+                          : _rerouting
+                          ? wonderlaWarning
+                          : _mapInk,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],

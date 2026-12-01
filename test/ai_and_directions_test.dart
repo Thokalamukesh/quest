@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'package:maps_wonderla_flutter/features/ai_assistant/wonderla_ai_service.dart';
 import 'package:maps_wonderla_flutter/features/ai_assistant/wonderla_ai_sheet.dart';
@@ -9,6 +10,7 @@ import 'package:maps_wonderla_flutter/features/cms/cms_api.dart';
 import 'package:maps_wonderla_flutter/features/home/configured_park_map_screen.dart';
 import 'package:maps_wonderla_flutter/features/home/visitor_home.dart';
 import 'package:maps_wonderla_flutter/features/park_map/models/park_discovery_item.dart';
+import 'package:maps_wonderla_flutter/features/park_map/services/live_route_tracker.dart';
 import 'package:maps_wonderla_flutter/shared/wonderla_palette.dart';
 
 Map<String, dynamic> _parkWithCmsDirections() => {
@@ -351,5 +353,63 @@ void main() {
     expect(fullText, contains('Kiddies Wheel'));
     expect(placeEvents, isNotEmpty);
     expect(placeEvents.first.places.first.name, 'Kiddies Wheel');
+  });
+
+  test('LiveRouteTracker detects on-route, off-route deviation, arrival, and reroute cooldown', () {
+    const start = LatLng(12.8340, 77.4010);
+    const destination = LatLng(12.8350, 77.4010); // ~111 m north
+    const route = [start, destination];
+
+    // Visitor walking along the suggested path (~5 m off line) -> onRoute.
+    final onPath = LiveRouteTracker.evaluate(
+      currentPosition: const LatLng(12.8345, 77.40104),
+      destination: destination,
+      routePoints: route,
+    );
+    expect(onPath.status, LiveRouteStatus.onRoute);
+
+    // Visitor takes a different path ~45 m east -> offRoute triggers reroute.
+    final deviated = LiveRouteTracker.evaluate(
+      currentPosition: const LatLng(12.8345, 77.40142),
+      destination: destination,
+      routePoints: route,
+    );
+    expect(deviated.status, LiveRouteStatus.offRoute);
+    expect(deviated.distanceFromRouteMeters, greaterThan(20));
+
+    // Visitor reaches within ~8 m of destination -> arrived.
+    final arrived = LiveRouteTracker.evaluate(
+      currentPosition: const LatLng(12.83495, 77.4010),
+      destination: destination,
+      routePoints: route,
+    );
+    expect(arrived.status, LiveRouteStatus.arrived);
+
+    // Cooldown prevents spamming reroute requests.
+    final t0 = DateTime(2026, 12, 1, 12, 0, 0);
+    expect(
+      LiveRouteTracker.shouldTriggerReroute(
+        now: t0,
+        lastRerouteAt: null,
+        isAlreadyRerouting: false,
+      ),
+      isTrue,
+    );
+    expect(
+      LiveRouteTracker.shouldTriggerReroute(
+        now: t0.add(const Duration(seconds: 3)),
+        lastRerouteAt: t0,
+        isAlreadyRerouting: false,
+      ),
+      isFalse,
+    );
+    expect(
+      LiveRouteTracker.shouldTriggerReroute(
+        now: t0.add(const Duration(seconds: 8)),
+        lastRerouteAt: t0,
+        isAlreadyRerouting: false,
+      ),
+      isTrue,
+    );
   });
 }
