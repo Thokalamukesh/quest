@@ -463,115 +463,114 @@ class _VisitorHomeState extends State<VisitorHome> {
   Widget _tileGrid(
     List<HomeShortcutDefinition> shortcuts,
     Map<String, dynamic> config, {
+    required double availableWidth,
     required bool compact,
     required int delayOffset,
+    bool expandToFill = false,
   }) {
     if (shortcuts.isEmpty) return const SizedBox.shrink();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final gap = compact ? 10.0 : 12.0;
+    final gap = compact ? 10.0 : 12.0;
 
-        // Tier 1: Spotlight primary pair (first 2 items, e.g. Park Map & Rides).
-        final spotlightCount = shortcuts.length >= 2 ? 2 : shortcuts.length;
-        final spotlight = shortcuts.sublist(0, spotlightCount);
-        final rest = shortcuts.sublist(spotlightCount);
+    // Tier 1: Spotlight primary pair (first 2 items, e.g. Park Map & Rides).
+    final spotlightCount = shortcuts.length >= 2 ? 2 : shortcuts.length;
+    final spotlight = shortcuts.sublist(0, spotlightCount);
+    final rest = shortcuts.sublist(spotlightCount);
 
-        // Tier 2: Vibrant square row (3 items on mobile, 4 on wide).
-        final midCols = constraints.maxWidth < 310
-            ? 2
-            : constraints.maxWidth >= 680
-            ? 4
-            : 3;
-        final midCount = rest.length <= midCols ? rest.length : midCols;
-        final middle = rest.sublist(0, midCount);
-        final dock = rest.sublist(midCount);
+    // Tier 2: Vibrant square row (3 items on mobile, 4 on wide).
+    final midCols = availableWidth < 310
+        ? 2
+        : availableWidth >= 680
+        ? 4
+        : 3;
+    final midCount = rest.length <= midCols ? rest.length : midCols;
+    final middle = rest.sublist(0, midCount);
+    final dock = rest.sublist(midCount);
 
-        Widget buildRow(
-          List<HomeShortcutDefinition> items,
-          Widget Function(HomeShortcutDefinition shortcut, int index) builder,
-        ) => IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) SizedBox(width: gap),
-                Expanded(child: builder(items[i], i)),
-              ],
-            ],
-          ),
-        );
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            buildRow(spotlight, (shortcut, i) {
-              final meta = _resolveShortcutMeta(shortcut, config);
-              final theme = _cardTheme(shortcut.keyName);
-              return _SpotlightTile(
-                title: meta.title,
-                titleCase: meta.titleCase,
-                badge: theme.badge,
-                subtitle: theme.subtitle,
-                icon: shortcut.icon,
-                imageUrl: meta.imageUrl,
-                gradient: theme.richGradient,
-                compact: compact,
-                delay: (delayOffset + i) * 40,
-                onTap: () => _openSection(shortcut),
-              );
-            }),
-            if (middle.isNotEmpty) ...[
-              SizedBox(height: gap),
-              buildRow(middle, (shortcut, i) {
-                final meta = _resolveShortcutMeta(shortcut, config);
-                final theme = _cardTheme(shortcut.keyName);
-                return ShortcutCard(
-                  title: meta.title,
-                  titleCase: meta.titleCase,
-                  icon: shortcut.icon,
-                  imageUrl: meta.imageUrl,
-                  accentGradient: theme.gradient,
-                  accentIconColor: theme.iconColor,
-                  delay: (delayOffset + spotlight.length + i) * 40,
-                  compact: compact,
-                  onTap: () => _openSection(shortcut),
-                );
-              }),
-            ],
-            if (dock.isNotEmpty) ...[
-              SizedBox(height: gap),
-              for (var r = 0; r < dock.length; r += 2) ...[
-                if (r > 0) SizedBox(height: gap),
-                buildRow(
-                  dock.sublist(r, (r + 2).clamp(0, dock.length)),
-                  (shortcut, i) {
-                    final meta = _resolveShortcutMeta(shortcut, config);
-                    final theme = _cardTheme(shortcut.keyName);
-                    return ShortcutCard(
-                      title: meta.title,
-                      titleCase: meta.titleCase,
-                      icon: shortcut.icon,
-                      imageUrl: meta.imageUrl,
-                      accentGradient: theme.gradient,
-                      accentIconColor: theme.iconColor,
-                      horizontal: true,
-                      delay:
-                          (delayOffset +
-                              spotlight.length +
-                              middle.length +
-                              r +
-                              i) *
-                          40,
-                      compact: compact,
-                      onTap: () => _openSection(shortcut),
-                    );
-                  },
-                ),
-              ],
-            ],
+    Widget buildRow(
+      List<HomeShortcutDefinition> items,
+      Widget Function(HomeShortcutDefinition shortcut, int index) builder,
+    ) {
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) SizedBox(width: gap),
+            Expanded(child: builder(items[i], i)),
           ],
-        );
-      },
+        ],
+      );
+      return expandToFill ? row : IntrinsicHeight(child: row);
+    }
+
+    final spotlightRow = buildRow(spotlight, (shortcut, i) {
+      final meta = _resolveShortcutMeta(shortcut, config);
+      final theme = _cardTheme(shortcut.keyName);
+      return _SpotlightTile(
+        title: meta.title,
+        titleCase: meta.titleCase,
+        badge: theme.badge,
+        subtitle: theme.subtitle,
+        icon: shortcut.icon,
+        imageUrl: meta.imageUrl,
+        gradient: theme.richGradient,
+        compact: compact,
+        delay: (delayOffset + i) * 40,
+        onTap: () => _openSection(shortcut),
+      );
+    });
+
+    final middleRow = middle.isEmpty
+        ? null
+        : buildRow(middle, (shortcut, i) {
+            final meta = _resolveShortcutMeta(shortcut, config);
+            final theme = _cardTheme(shortcut.keyName);
+            return ShortcutCard(
+              title: meta.title,
+              titleCase: meta.titleCase,
+              icon: shortcut.icon,
+              imageUrl: meta.imageUrl,
+              accentGradient: theme.gradient,
+              accentIconColor: theme.iconColor,
+              expandMedia: expandToFill,
+              delay: (delayOffset + spotlight.length + i) * 40,
+              compact: compact,
+              onTap: () => _openSection(shortcut),
+            );
+          });
+
+    final dockRows = <Widget>[
+      for (var r = 0; r < dock.length; r += 2)
+        buildRow(dock.sublist(r, (r + 2).clamp(0, dock.length)), (shortcut, i) {
+          final meta = _resolveShortcutMeta(shortcut, config);
+          final theme = _cardTheme(shortcut.keyName);
+          return ShortcutCard(
+            title: meta.title,
+            titleCase: meta.titleCase,
+            icon: shortcut.icon,
+            imageUrl: meta.imageUrl,
+            accentGradient: theme.gradient,
+            accentIconColor: theme.iconColor,
+            horizontal: true,
+            delay: (delayOffset + spotlight.length + middle.length + r + i) * 40,
+            compact: compact,
+            onTap: () => _openSection(shortcut),
+          );
+        }),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (expandToFill) Expanded(flex: 38, child: spotlightRow) else spotlightRow,
+        if (middleRow != null) ...[
+          SizedBox(height: gap),
+          if (expandToFill) Expanded(flex: 36, child: middleRow) else middleRow,
+        ],
+        for (final dockRow in dockRows) ...[
+          SizedBox(height: gap),
+          if (expandToFill) Expanded(flex: 20, child: dockRow) else dockRow,
+        ],
+      ],
     );
   }
 
@@ -609,128 +608,133 @@ class _VisitorHomeState extends State<VisitorHome> {
           ),
         ),
         child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final parkShortName =
-                            (cfg['name']?.toString().trim() ?? '').replaceFirst(
-                              RegExp(r'^wonderla\s+', caseSensitive: false),
-                              '',
-                            );
-                        final shortcuts = _configuredShortcuts(cfg);
-                        final horizontalPad = compactHome ? 14.0 : 24.0;
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPad,
-                            14,
-                            horizontalPad,
-                            84,
+          child: LayoutBuilder(
+            builder: (context, viewport) {
+              final parkShortName = (cfg['name']?.toString().trim() ?? '')
+                  .replaceFirst(
+                    RegExp(r'^wonderla\s+', caseSensitive: false),
+                    '',
+                  );
+              final shortcuts = _configuredShortcuts(cfg);
+              final horizontalPad = compactHome ? 14.0 : 22.0;
+              final contentWidth =
+                  (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 1400.0);
+              final expandToFill =
+                  viewport.maxHeight >= 560 && shortcuts.length <= 9;
+
+              final grid = _tileGrid(
+                shortcuts,
+                cfg,
+                availableWidth: contentWidth,
+                compact: viewport.maxWidth < 520,
+                delayOffset: 0,
+                expandToFill: expandToFill,
+              );
+
+              final content = Padding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  12,
+                  horizontalPad,
+                  16,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Image.asset(
+                          'assets/images/wonderla_logo.webp',
+                          height: compactHome ? 40 : 48,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const Text(
+                            'WONDERLA',
+                            style: TextStyle(
+                              color: wonderlaNavy,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 20,
+                            ),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Image.asset(
-                                    'assets/images/wonderla_logo.webp',
-                                    height: compactHome ? 40 : 48,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => const Text(
-                                      'WONDERLA',
-                                      style: TextStyle(
-                                        color: wonderlaNavy,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 20,
-                                      ),
-                                    ),
+                        ),
+                        const Spacer(),
+                        if (parkShortName.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: wonderlaBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: wonderlaSuccess,
+                                    shape: BoxShape.circle,
                                   ),
-                                  const Spacer(),
-                                  if (parkShortName.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 11,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: wonderlaBorder,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: const BoxDecoration(
-                                              color: wonderlaSuccess,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            parkShortName,
-                                            style: const TextStyle(
-                                              color: wonderlaNavy,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              _liveHighlightsStrip(cfg),
-                              const SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 4,
-                                    height: 20,
-                                    decoration: BoxDecoration(
-                                      color: wonderlaGold,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  parkShortName,
+                                  style: const TextStyle(
+                                    color: wonderlaNavy,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Explore Wonderla',
-                                      style: TextStyle(
-                                        color: _navy,
-                                        fontSize: compactHome ? 19 : 22,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -.3,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              _tileGrid(
-                                shortcuts,
-                                cfg,
-                                compact: constraints.maxWidth < 520,
-                                delayOffset: 0,
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
-                        );
-                      },
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            ),
+                    _liveHighlightsStrip(cfg),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: wonderlaGold,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Explore Wonderla',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: compactHome ? 19 : 22,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (expandToFill) Expanded(child: grid) else grid,
+                  ],
+                ),
+              );
+
+              if (expandToFill) {
+                return SizedBox(
+                  width: viewport.maxWidth,
+                  height: viewport.maxHeight,
+                  child: content,
+                );
+              }
+              return SingleChildScrollView(child: content);
+            },
           ),
         ),
       ),
@@ -1465,6 +1469,7 @@ class ShortcutCard extends StatelessWidget {
     this.accentGradient = const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
     this.accentIconColor = wonderlaCobalt,
     this.horizontal = false,
+    this.expandMedia = false,
   });
 
   final String title;
@@ -1477,6 +1482,7 @@ class ShortcutCard extends StatelessWidget {
   final List<Color> accentGradient;
   final Color accentIconColor;
   final bool horizontal;
+  final bool expandMedia;
 
   String _titleCase(String value) => value
       .split(' ')
@@ -1593,16 +1599,23 @@ class ShortcutCard extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SizedBox(
-                          height: compact ? 62 : 74,
-                          child: _mediaBox(iconSize: compact ? 24 : 28),
-                        ),
+                        if (expandMedia)
+                          Expanded(
+                            flex: 62,
+                            child: _mediaBox(iconSize: compact ? 24 : 28),
+                          )
+                        else
+                          SizedBox(
+                            height: compact ? 62 : 74,
+                            child: _mediaBox(iconSize: compact ? 24 : 28),
+                          ),
                         Expanded(
+                          flex: expandMedia ? 38 : 1,
                           child: Center(
                             child: Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: compact ? 6 : 10,
-                                vertical: compact ? 8 : 10,
+                                vertical: compact ? 6 : 8,
                               ),
                               child: Text(
                                 displayTitle,
