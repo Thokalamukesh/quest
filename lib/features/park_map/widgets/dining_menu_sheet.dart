@@ -293,8 +293,6 @@ Future<void> showWonderlaDiningMenuSheet(
                                         children: [
                                           Text(
                                             item['name']?.toString() ?? '',
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               color: wonderlaNavy,
                                               fontWeight: FontWeight.w800,

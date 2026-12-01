@@ -1285,8 +1285,6 @@ class _AiPlaceCard extends StatelessWidget {
                   children: [
                     Text(
                       place.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: wonderlaNavy,
                         fontSize: 13.5,
@@ -1297,8 +1295,6 @@ class _AiPlaceCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       subtitleText,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: wonderlaMuted,
                         fontSize: 11.5,
@@ -1309,12 +1305,15 @@ class _AiPlaceCard extends StatelessWidget {
                     const SizedBox(height: 9),
                     SizedBox(
                       width: double.infinity,
-                      height: 34,
                       child: FilledButton.tonal(
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFFEEF4FF),
                           foregroundColor: wonderlaCobalt,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                             side: const BorderSide(color: Color(0xFFC8DAFA)),
@@ -1337,8 +1336,6 @@ class _AiPlaceCard extends StatelessWidget {
                                 place.prefersDirections
                                     ? 'Directions · ${place.name}'
                                     : 'Map · ${place.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,

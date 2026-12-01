@@ -15,7 +15,6 @@ class WonderlaApp extends StatelessWidget {
     theme: buildWonderlaTheme(),
     builder: (context, child) => DefaultTextStyle.merge(
       style: const TextStyle(
-        fontFamily: 'Roboto',
         fontSize: 15,
         height: 1.45,
         letterSpacing: 0.03,

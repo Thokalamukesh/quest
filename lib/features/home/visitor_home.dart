@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../ai_assistant/wonderla_ai_sheet.dart';
 import '../cms/cms_api.dart';
@@ -30,7 +29,8 @@ TextStyle _displayText({
   FontWeight fontWeight = FontWeight.w900,
   double? height,
   double? letterSpacing,
-}) => GoogleFonts.outfit(
+}) => TextStyle(
+  fontFamily: wonderlaDisplayFontFamily,
   color: color,
   fontSize: fontSize,
   fontWeight: fontWeight,
@@ -44,7 +44,7 @@ TextStyle _uiText({
   FontWeight fontWeight = FontWeight.w800,
   double? height,
   double? letterSpacing,
-}) => GoogleFonts.plusJakartaSans(
+}) => TextStyle(
   color: color,
   fontSize: fontSize,
   fontWeight: fontWeight,
@@ -1337,15 +1337,9 @@ class _SpotlightTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displayTitle = titleCase ? _titleCase(title) : title;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: .96, end: 1),
-      duration: Duration(milliseconds: 280 + delay),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) =>
-          Transform.scale(scale: value, child: child),
-      child: _PressableCard(
-        child: Container(
-          constraints: BoxConstraints(minHeight: compact ? 126 : 142),
+    return _PressableCard(
+      child: Container(
+        constraints: BoxConstraints(minHeight: compact ? 126 : 142),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             boxShadow: const [
@@ -1477,8 +1471,7 @@ class _SpotlightTile extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1559,15 +1552,9 @@ class ShortcutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displayTitle = titleCase ? _titleCase(title) : title;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: .96, end: 1),
-      duration: Duration(milliseconds: 280 + delay),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) =>
-          Transform.scale(scale: value, child: child),
-      child: _PressableCard(
-        child: Container(
-          decoration: BoxDecoration(
+    return _PressableCard(
+      child: Container(
+        decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: wonderlaBorder),
@@ -1663,7 +1650,6 @@ class ShortcutCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

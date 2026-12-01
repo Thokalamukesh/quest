@@ -477,8 +477,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                       const SizedBox(height: 5),
                       Text(
                         item.description,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: wonderlaNavy,
                           fontSize: 13.5,
@@ -724,8 +722,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                               ),
                               child: Text(
                                 outlet['cuisine'].toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Color(0xFFB45309),
                                   fontSize: 11,
@@ -736,8 +732,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                           const SizedBox(height: 7),
                           Text(
                             outlet['name']?.toString() ?? 'Dining',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: _navy,
                               fontWeight: FontWeight.w900,
@@ -748,8 +742,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                           const SizedBox(height: 5),
                           Text(
                             outlet['description']?.toString() ?? '',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: wonderlaMuted,
                               fontWeight: FontWeight.w700,
@@ -949,8 +941,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: _navy,
                         fontSize: 16.5,
@@ -960,8 +950,6 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                     const SizedBox(height: 3),
                     Text(
                       item['description']?.toString() ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: wonderlaMuted,
                         fontSize: 12.5,

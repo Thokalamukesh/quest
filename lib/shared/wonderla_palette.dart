@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 /// Wonderla's visual identity is built around its bright yellow wordmark and
 /// deep blue lettering. These colors keep that contrast while giving screens
@@ -18,7 +19,17 @@ const wonderlaFlagRed = Color(0xffb4233c);
 
 const wonderlaCardRadius = 20.0;
 
+ThemeData? _cachedWonderlaTheme;
+
+/// Cached display font family (`Outfit`) used for prominent headings.
+String? get wonderlaDisplayFontFamily => _cachedDisplayFontFamily ??=
+    GoogleFonts.outfit().fontFamily;
+String? _cachedDisplayFontFamily;
+
 ThemeData buildWonderlaTheme() {
+  final existing = _cachedWonderlaTheme;
+  if (existing != null) return existing;
+
   final scheme = ColorScheme.fromSeed(
     seedColor: wonderlaCobalt,
     brightness: Brightness.light,
@@ -32,101 +43,119 @@ ThemeData buildWonderlaTheme() {
     onError: wonderlaWhite,
   );
 
-  return ThemeData(
+  final bodyFontFamily = GoogleFonts.plusJakartaSans().fontFamily;
+  final displayFontFamily = wonderlaDisplayFontFamily;
+
+  final textTheme = TextTheme(
+    displayLarge: TextStyle(
+      fontFamily: displayFontFamily,
+      color: wonderlaNavy,
+      fontSize: 36,
+      fontWeight: FontWeight.w800,
+      height: 1.08,
+      letterSpacing: -1.1,
+    ),
+    headlineLarge: TextStyle(
+      fontFamily: displayFontFamily,
+      color: wonderlaNavy,
+      fontSize: 30,
+      fontWeight: FontWeight.w800,
+      height: 1.12,
+      letterSpacing: -0.75,
+    ),
+    headlineMedium: TextStyle(
+      fontFamily: displayFontFamily,
+      color: wonderlaNavy,
+      fontSize: 24,
+      fontWeight: FontWeight.w800,
+      height: 1.18,
+      letterSpacing: -0.45,
+    ),
+    titleLarge: TextStyle(
+      fontFamily: displayFontFamily,
+      color: wonderlaNavy,
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+      letterSpacing: -0.2,
+    ),
+    titleMedium: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaNavy,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    ),
+    titleSmall: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaNavy,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    ),
+    bodyLarge: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaNavy,
+      fontSize: 15,
+      height: 1.5,
+      letterSpacing: 0.05,
+    ),
+    bodyMedium: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaMuted,
+      fontSize: 14,
+      height: 1.45,
+      letterSpacing: 0.05,
+    ),
+    bodySmall: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaMuted,
+      fontSize: 12,
+      height: 1.4,
+      letterSpacing: 0.08,
+    ),
+    labelLarge: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaNavy,
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.1,
+    ),
+    labelMedium: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaMuted,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.15,
+    ),
+    labelSmall: TextStyle(
+      fontFamily: bodyFontFamily,
+      color: wonderlaMuted,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.2,
+    ),
+  );
+
+  return _cachedWonderlaTheme = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: wonderlaCream,
     canvasColor: wonderlaCream,
-    fontFamily: 'Roboto',
-    textTheme: const TextTheme(
-      displayLarge: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 36,
-        fontWeight: FontWeight.w800,
-        height: 1.08,
-        letterSpacing: -1.1,
-      ),
-      headlineLarge: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 30,
-        fontWeight: FontWeight.w800,
-        height: 1.12,
-        letterSpacing: -0.75,
-      ),
-      headlineMedium: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 24,
-        fontWeight: FontWeight.w800,
-        height: 1.18,
-        letterSpacing: -0.45,
-      ),
-      titleLarge: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 20,
-        fontWeight: FontWeight.w700,
-        height: 1.25,
-        letterSpacing: -0.2,
-      ),
-      titleMedium: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        height: 1.3,
-      ),
-      titleSmall: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        height: 1.3,
-      ),
-      bodyLarge: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 15,
-        height: 1.5,
-        letterSpacing: 0.05,
-      ),
-      bodyMedium: TextStyle(
-        color: wonderlaMuted,
-        fontSize: 14,
-        height: 1.45,
-        letterSpacing: 0.05,
-      ),
-      bodySmall: TextStyle(
-        color: wonderlaMuted,
-        fontSize: 12,
-        height: 1.4,
-        letterSpacing: 0.08,
-      ),
-      labelLarge: TextStyle(
-        color: wonderlaNavy,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.1,
-      ),
-      labelMedium: TextStyle(
-        color: wonderlaMuted,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.15,
-      ),
-      labelSmall: TextStyle(
-        color: wonderlaMuted,
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.2,
-      ),
-    ),
+    fontFamily: bodyFontFamily,
+    textTheme: textTheme,
     iconTheme: const IconThemeData(color: wonderlaCobalt),
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: wonderlaSurface,
       foregroundColor: wonderlaNavy,
       surfaceTintColor: wonderlaSurface,
       elevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
+        fontFamily: displayFontFamily,
         color: wonderlaNavy,
         fontSize: 19,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
       ),
     ),
     cardTheme: CardThemeData(

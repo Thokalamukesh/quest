@@ -875,8 +875,6 @@ class _MenuPreviewCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     preview[i]['name']?.toString() ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: wonderlaNavy,
                       fontSize: 13,

@@ -1533,8 +1533,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
             children: [
               Text(
                 item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
@@ -1547,8 +1545,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                   if (item.waitTimeMinutes != null)
                     '${item.waitTimeMinutes} min wait',
                 ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: .88),
                   fontSize: 11.5,
@@ -1616,8 +1612,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                         Flexible(
                           child: Text(
                             item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: _mapInk,
                               fontWeight: FontWeight.w800,
@@ -1662,8 +1656,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                               ?item.cuisine,
                               ?distance,
                             ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: wonderlaMuted,
                               fontSize: 12,
@@ -1686,8 +1678,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                           Flexible(
                             child: Text(
                               'Kiosk slot booking',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: wonderlaCobalt,
                                 fontSize: 11,
@@ -1933,8 +1923,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                         ),
                         Text(
                           item?.name ?? 'Destination',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w900,
