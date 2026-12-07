@@ -43,6 +43,33 @@ class _RecordEditorState extends State<_RecordEditor> {
       widget.schema.any((field) => field.$1 == 'lat') &&
       widget.schema.any((field) => field.$1 == 'lng');
 
+  bool _isNumericField(String key, String label) {
+    if ({'rideDuration', 'x', 'y', 'lat', 'lng'}.contains(key)) return true;
+    if (key == 'time') {
+      final lowerLabel = label.toLowerCase();
+      final lowerTitle = widget.title.toLowerCase();
+      return lowerLabel.contains('minute') || lowerTitle.contains('wait time');
+    }
+    return false;
+  }
+
+  num? _parseNumericInput(String raw, {required bool allowNegative}) {
+    final direct = num.tryParse(raw);
+    if (direct != null && direct.isFinite) {
+      return allowNegative ? direct : (direct < 0 ? 0 : direct);
+    }
+    if (!allowNegative) {
+      final match = RegExp(r'\d+(?:\.\d+)?').firstMatch(raw);
+      if (match != null) {
+        final extracted = num.tryParse(match.group(0)!);
+        if (extracted != null && extracted.isFinite) {
+          return extracted < 0 ? 0 : extracted;
+        }
+      }
+    }
+    return null;
+  }
+
   bool get _hasEnteredValidCoordinates {
     final lat = double.tryParse(_controllers['lat']?.text.trim() ?? '');
     final lng = double.tryParse(_controllers['lng']?.text.trim() ?? '');
@@ -207,7 +234,7 @@ class _RecordEditorState extends State<_RecordEditor> {
 
   void _save() {
     if (_isMapPlaceEditor && !_validateCoordinates()) return;
-    for (final (key, _) in widget.schema) {
+    for (final (key, label) in widget.schema) {
       final c = _controllers[key];
       if (c == null) continue;
       final raw = c.text.trim();
@@ -219,18 +246,27 @@ class _RecordEditorState extends State<_RecordEditor> {
                   .map((s) => s.trim())
                   .where((s) => s.isNotEmpty)
                   .toList();
-      } else if ({
-        'time',
-        'rideDuration',
-        'x',
-        'y',
-        'lat',
-        'lng',
-      }.contains(key)) {
-        if (raw.isNotEmpty) {
-          _values[key] = num.tryParse(raw) ?? raw;
-        } else if (key == 'lat' || key == 'lng') {
-          _values.remove(key);
+      } else if (_isNumericField(key, label)) {
+        if (raw.isEmpty) {
+          if (key == 'lat' || key == 'lng') {
+            _values.remove(key);
+          } else {
+            _values[key] = 0;
+          }
+        } else {
+          final parsed = _parseNumericInput(
+            raw,
+            allowNegative: key == 'lat' || key == 'lng',
+          );
+          if (parsed != null) {
+            _values[key] = (key == 'time' || key == 'rideDuration')
+                ? parsed.round()
+                : parsed;
+          } else if (key == 'lat' || key == 'lng') {
+            _values.remove(key);
+          } else {
+            _values[key] = 0;
+          }
         }
       } else {
         _values[key] = raw;
@@ -265,9 +301,11 @@ class _RecordEditorState extends State<_RecordEditor> {
     super.dispose();
   }
 
-  String? _hintFor(String key) => switch (key) {
+  String? _hintFor(String key, String label) => switch (key) {
     'tags' => 'e.g. Thrill, Dry Ride, Fast Track (comma separated)',
     'timeSlot' => 'e.g. 11:30 AM, 2:00 PM, 4:30 PM (comma separated)',
+    'time' => _isNumericField(key, label) ? 'e.g. 15' : 'e.g. 07:30 PM',
+    'rideDuration' => 'e.g. 20',
     'x' => '0 to 100 (left to right)',
     'y' => '0 to 100 (top to bottom)',
     'minHeight' => 'e.g. 120 cm',
@@ -414,15 +452,7 @@ class _RecordEditorState extends State<_RecordEditor> {
                             onChanged: _isMapPlaceEditor && key == 'category'
                                 ? (_) => setState(() {})
                                 : null,
-                            keyboardType:
-                                {
-                                  'time',
-                                  'rideDuration',
-                                  'x',
-                                  'y',
-                                  'lat',
-                                  'lng',
-                                }.contains(key)
+                            keyboardType: _isNumericField(key, label)
                                 ? const TextInputType.numberWithOptions(
                                     decimal: true,
                                   )
@@ -436,7 +466,7 @@ class _RecordEditorState extends State<_RecordEditor> {
                                 : 1,
                             decoration: InputDecoration(
                               labelText: label,
-                              hintText: _hintFor(key),
+                              hintText: _hintFor(key, label),
                             ),
                           ),
                         ),

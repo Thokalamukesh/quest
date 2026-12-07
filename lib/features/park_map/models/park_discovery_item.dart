@@ -404,6 +404,9 @@ class ParkDiscoveryCatalog {
         '$norm-$index',
       ]);
 
+      final menuSearchText = menuItems
+          .map((m) => m['name']?.toString() ?? '')
+          .join(' ');
       final searchParts = [
         name,
         rawCategory,
@@ -411,6 +414,7 @@ class ParkDiscoveryCatalog {
         description,
         cuisine ?? '',
         zoneName ?? '',
+        menuSearchText,
         ...uniqueTags,
       ].join(' ').toLowerCase();
 
@@ -513,7 +517,7 @@ class ParkDiscoveryCatalog {
       ),
       rawPlace: matchedPlace ?? outlet,
       searchIndex:
-          '$name dining restaurant ${cuisine ?? ''} ${outlet['description'] ?? ''} ${tags.join(' ')}'
+          '$name dining restaurant ${cuisine ?? ''} ${outlet['description'] ?? ''} ${_mapList(outlet['items']).map((m) => m['name']?.toString() ?? '').join(' ')} ${tags.join(' ')}'
               .toLowerCase(),
       position: position,
       mapX: matchedPlace == null ? null : _tryDouble(matchedPlace['x']),
@@ -533,6 +537,33 @@ class ParkDiscoveryCatalog {
       directionsNote: directionsNote,
       rawDining: outlet,
     );
+  }
+
+  /// Returns true if [config] identifies Wonderla Bengaluru (avoiding attaching
+  /// Bengaluru fallback coordinates to rides in Kochi/Hyderabad/Bhubaneswar/Chennai).
+  static bool isBengaluruParkConfig(Map<String, dynamic> config) {
+    final identity = [
+      config['slug'],
+      config['name'],
+      config['location'],
+      config['city'],
+      config['title'],
+    ].whereType<Object>().join(' ').toLowerCase();
+    if (RegExp(r'\b(bengaluru|bangalore)\b').hasMatch(identity)) {
+      return true;
+    }
+    if (RegExp(
+      r'\b(kochi|cochin|hyderabad|bhubaneswar|chennai)\b',
+    ).hasMatch(identity)) {
+      return false;
+    }
+    final parkMap = config['parkMap'] as Map?;
+    final lat = _tryDouble(parkMap?['centerLat']);
+    final lng = _tryDouble(parkMap?['centerLng']);
+    if (lat != null && lng != null) {
+      return (lat - 12.8343).abs() < 0.05 && (lng - 77.401).abs() < 0.05;
+    }
+    return false;
   }
 
   /// Builds a discovery item directly from a ride entry in `config['rides']`
@@ -590,6 +621,20 @@ class ParkDiscoveryCatalog {
 
     final tags = _stringList(ride['tags']);
     final waitMinutes = _tryInt(matchedWait?['time']);
+    final directionsUrl = _firstNonEmptyOrNull([
+      ride['directionsUrl']?.toString(),
+      matchedPlace?['directionsUrl']?.toString(),
+    ]);
+    final directionsNote = _firstNonEmptyOrNull([
+      ride['directions']?.toString(),
+      matchedPlace?['directions']?.toString(),
+    ]);
+    final position = _resolvePosition(
+      matchedPlace ?? ride,
+      isBengaluruPark: isBengaluruParkConfig(config),
+      fallbackSources: [ride],
+      directionsUrl: directionsUrl,
+    );
 
     return ParkDiscoveryItem(
       id: _firstNonEmpty([
@@ -609,9 +654,7 @@ class ParkDiscoveryCatalog {
       rawPlace: matchedPlace ?? ride,
       searchIndex: '$title $rawCategory ${category.label} ${ride['description'] ?? ''} ${tags.join(' ')}'
           .toLowerCase(),
-      position: matchedPlace == null
-          ? null
-          : _resolvePosition(matchedPlace, isBengaluruPark: true),
+      position: position,
       mapX: matchedPlace == null ? null : _tryDouble(matchedPlace['x']),
       mapY: matchedPlace == null ? null : _tryDouble(matchedPlace['y']),
       imageUrl: imageUrl,
@@ -632,6 +675,8 @@ class ParkDiscoveryCatalog {
       sessionTimeSlots: _stringList(matchedWave?['timeSlot']),
       sessionDurationMinutes: _tryInt(matchedWave?['rideDuration']),
       kioskBookingEnabled: ride['kioskBookingEnabled'] == true,
+      directionsUrl: directionsUrl,
+      directionsNote: directionsNote,
       rawRide: ride,
       rawWaitTime: matchedWait,
       rawWaveSession: matchedWave,

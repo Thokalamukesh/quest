@@ -53,8 +53,14 @@ class _UsersManagerState extends State<_UsersManager> {
   @override
   void didUpdateWidget(covariant _UsersManager oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_park == null && widget.parks.isNotEmpty) {
-      _park = widget.parks.first['slug'] as String;
+    final validSlugs = widget.parks
+        .map((p) => p['slug']?.toString())
+        .whereType<String>()
+        .toSet();
+    if (_park == null || !validSlugs.contains(_park)) {
+      _park = widget.parks.isNotEmpty
+          ? widget.parks.first['slug'] as String?
+          : null;
     }
   }
 
@@ -69,7 +75,8 @@ class _UsersManagerState extends State<_UsersManager> {
       !_busy &&
       _username.text.trim().isNotEmpty &&
       _password.text.length >= 6 &&
-      (_role != 'park' || _allAccess || _selectedAccess.isNotEmpty);
+      (_role != 'park' ||
+          (_park != null && (_allAccess || _selectedAccess.isNotEmpty)));
 
   Future<void> _create() async {
     if (!_canCreate) return;

@@ -326,14 +326,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   }
 
   Future<void> _savePark() async {
-    if (_config == null || !_canAccess(_section)) return;
+    final slug = _selectedSlug;
+    if (_config == null || slug == null || !_canAccess(_section)) return;
     setState(() {
       _saving = true;
       _error = null;
       _notice = null;
     });
     try {
-      _config = await widget.api.savePark(_selectedSlug!, _config!);
+      _config = await widget.api.savePark(slug, _config!);
       _parks = await widget.api.parks();
       _dirty = false;
       _notice = 'Park content saved successfully.';
@@ -1960,9 +1961,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     final labels = Map<String, dynamic>.from(
       (_config!['homeCardLabels'] as Map?)?.cast<String, dynamic>() ?? const {},
     );
-    _config!['homeCardLabels'] = labels;
     final shortcuts = _homeShortcutSettings();
-    _config!['homeShortcuts'] = shortcuts;
     final visibleCount = shortcuts.where((s) => s['visible'] != false).length;
     final presentKeys = shortcuts.map((item) => item['key']).toSet();
     final available = HomeShortcutCatalog.definitions
@@ -2113,11 +2112,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   }
 
   void _addHomeShortcut(String key) {
-    final settings = List<Map<String, dynamic>>.from(
-      (_config!['homeShortcuts'] as List).map(
-        (entry) => Map<String, dynamic>.from(entry as Map),
-      ),
-    );
+    final settings = _homeShortcutSettings();
     if (settings.any((entry) => entry['key'] == key)) return;
     setState(() {
       settings.add({'key': key, 'visible': true});
@@ -2127,11 +2122,13 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   }
 
   void _reorderHomeShortcut(int oldIndex, int newIndex) {
-    final settings = List<Map<String, dynamic>>.from(
-      (_config!['homeShortcuts'] as List).map(
-        (entry) => Map<String, dynamic>.from(entry as Map),
-      ),
-    );
+    final settings = _homeShortcutSettings();
+    if (oldIndex < 0 ||
+        oldIndex >= settings.length ||
+        newIndex < 0 ||
+        newIndex >= settings.length) {
+      return;
+    }
     setState(() {
       final moved = settings.removeAt(oldIndex);
       settings.insert(newIndex, moved);
@@ -2141,11 +2138,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   }
 
   void _removeHomeShortcut(String key) {
-    final settings = List<Map<String, dynamic>>.from(
-      (_config!['homeShortcuts'] as List).map(
-        (entry) => Map<String, dynamic>.from(entry as Map),
-      ),
-    );
+    final settings = _homeShortcutSettings();
     setState(() {
       settings.removeWhere((entry) => entry['key'] == key);
       _config!['homeShortcuts'] = settings;
@@ -2168,7 +2161,12 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       maxLength: 24,
       textCapitalization: TextCapitalization.words,
       onChanged: (value) => setState(() {
-        labels[key] = value;
+        final nextLabels = Map<String, dynamic>.from(
+          (_config!['homeCardLabels'] as Map?)?.cast<String, dynamic>() ??
+              const {},
+        );
+        nextLabels[key] = value;
+        _config!['homeCardLabels'] = nextLabels;
         _markDirty();
       }),
       decoration: InputDecoration(
@@ -2202,7 +2200,14 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     final visibilitySwitch = Switch.adaptive(
       value: visible,
       onChanged: (value) => setState(() {
-        setting['visible'] = value;
+        final settings = _homeShortcutSettings();
+        for (final entry in settings) {
+          if (entry['key'] == key) {
+            entry['visible'] = value;
+            break;
+          }
+        }
+        _config!['homeShortcuts'] = settings;
         _markDirty();
       }),
     );
@@ -2822,7 +2827,9 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         icon: Icons.map_outlined,
       );
     }
-    final map = Map<String, dynamic>.from(_config!['parkMap'] as Map);
+    final map = Map<String, dynamic>.from(
+      (_config!['parkMap'] as Map?) ?? const <String, dynamic>{},
+    );
     final places = List<Map<String, dynamic>>.from(
       (map['places'] as List? ?? []).map(
         (e) => Map<String, dynamic>.from(e as Map),
@@ -2908,7 +2915,16 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       'Park center latitude',
                       map['centerLat']?.toString() ?? '',
                       (v) => setState(() {
-                        map['centerLat'] = double.tryParse(v) ?? v;
+                        final trimmed = v.trim();
+                        final parsed = double.tryParse(trimmed);
+                        if (trimmed.isEmpty) {
+                          map.remove('centerLat');
+                        } else if (parsed != null &&
+                            parsed.isFinite &&
+                            parsed >= -90 &&
+                            parsed <= 90) {
+                          map['centerLat'] = parsed;
+                        }
                         _config!['parkMap'] = map;
                         _markDirty();
                       }),
@@ -2918,7 +2934,16 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       'Park center longitude',
                       map['centerLng']?.toString() ?? '',
                       (v) => setState(() {
-                        map['centerLng'] = double.tryParse(v) ?? v;
+                        final trimmed = v.trim();
+                        final parsed = double.tryParse(trimmed);
+                        if (trimmed.isEmpty) {
+                          map.remove('centerLng');
+                        } else if (parsed != null &&
+                            parsed.isFinite &&
+                            parsed >= -180 &&
+                            parsed <= 180) {
+                          map['centerLng'] = parsed;
+                        }
                         _config!['parkMap'] = map;
                         _markDirty();
                       }),
@@ -3608,22 +3633,30 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     );
     if (!yes) return;
     try {
-      await widget.api.deletePark(p['slug'] as String);
+      final deletedSlug = p['slug'] as String;
+      await widget.api.deletePark(deletedSlug);
       _parks = await widget.api.parks();
-      _config = null;
-      _selectedSlug = null;
-      _dirty = false;
-      if (_parks.isNotEmpty) await _loadPark(_parks.first['slug'] as String);
-      setState(() => _notice = 'Park deleted.');
+      if (deletedSlug == _selectedSlug) {
+        _config = null;
+        _selectedSlug = null;
+        _dirty = false;
+        if (_parks.isNotEmpty) await _loadPark(_parks.first['slug'] as String);
+      }
+      if (mounted) setState(() => _notice = 'Park deleted.');
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     }
   }
 
   Future<void> _deleteCollectionItem(String key, int index) async {
-    final items = _config?[key] as List?;
-    if (items == null || index < 0 || index >= items.length) return;
-    final title = _itemTitle(Map<String, dynamic>.from(items[index] as Map));
+    final rawItems = _config?[key] as List?;
+    if (rawItems == null || index < 0 || index >= rawItems.length) return;
+    final items = rawItems
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (index >= items.length) return;
+    final title = _itemTitle(items[index]);
     final yes = await _confirm(
       'Delete "$title"?',
       'This item will be permanently removed once you save your park changes.',
@@ -3631,6 +3664,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     if (!yes || !mounted) return;
     setState(() {
       items.removeAt(index);
+      _config![key] = items;
       _markDirty();
     });
   }
@@ -3656,10 +3690,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   }
 
   Future<void> _editItem(String configKey, int? index) async {
-    final list = _config![configKey] as List;
+    final slug = _selectedSlug;
+    if (_config == null || slug == null) return;
+    final list = (_config![configKey] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     final existing = index == null
         ? <String, dynamic>{}
-        : Map<String, dynamic>.from(list[index] as Map);
+        : Map<String, dynamic>.from(list[index]);
     final schema =
         _schemas[_section] ??
         const [('title', 'Title'), ('description', 'Description')];
@@ -3672,12 +3711,13 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         values: existing,
         schema: schema,
         api: widget.api,
-        parkSlug: _selectedSlug!,
+        parkSlug: slug,
         manageMenu: _section == 'Dining & menus',
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     setState(() {
+      _config![configKey] = list;
       if (index == null) {
         list.add(result);
       } else {

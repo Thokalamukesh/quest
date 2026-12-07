@@ -1118,23 +1118,28 @@ class _AiPlaceCardStrip extends StatelessWidget {
       );
     }
 
-    return SizedBox(
-      height: 244,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: places.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (_, index) {
-          final place = places[index];
-          return SizedBox(
-            width: 224,
-            child: _AiPlaceCard(
-              place: place,
-              imageUrl: _resolveImageUrl(place),
-              onTap: onTapPlace == null ? null : () => onTapPlace!(place),
-            ),
-          );
-        },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < places.length; index++) ...[
+              if (index > 0) const SizedBox(width: 10),
+              SizedBox(
+                width: 224,
+                child: _AiPlaceCard(
+                  place: places[index],
+                  imageUrl: _resolveImageUrl(places[index]),
+                  stretchHeight: true,
+                  onTap: onTapPlace == null
+                      ? null
+                      : () => onTapPlace!(places[index]),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1145,11 +1150,13 @@ class _AiPlaceCard extends StatelessWidget {
     required this.place,
     required this.imageUrl,
     this.onTap,
+    this.stretchHeight = false,
   });
 
   final AiSuggestedPlace place;
   final String imageUrl;
   final VoidCallback? onTap;
+  final bool stretchHeight;
 
   IconData _categoryIcon() {
     final c = place.category.toLowerCase();
@@ -1277,84 +1284,98 @@ class _AiPlaceCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      place.name,
-                      style: const TextStyle(
-                        color: wonderlaNavy,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitleText,
-                      style: const TextStyle(
-                        color: wonderlaMuted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1.28,
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFEEF4FF),
-                          foregroundColor: wonderlaCobalt,
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: Color(0xFFC8DAFA)),
-                          ),
-                        ),
-                        onPressed: onTap,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              place.prefersDirections
-                                  ? Icons.directions_rounded
-                                  : Icons.map_outlined,
-                              size: 15,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                place.prefersDirections
-                                    ? 'Directions · ${place.name}'
-                                    : 'Map · ${place.name}',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (stretchHeight)
+                Expanded(child: _cardBody(subtitleText))
+              else
+                _cardBody(subtitleText),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _cardBody(String subtitleText) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: stretchHeight
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.start,
+      mainAxisSize: stretchHeight ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              place.name,
+              style: const TextStyle(
+                color: wonderlaNavy,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitleText,
+              style: const TextStyle(
+                color: wonderlaMuted,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                height: 1.28,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonal(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEEF4FF),
+              foregroundColor: wonderlaCobalt,
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFC8DAFA)),
+              ),
+            ),
+            onPressed: onTap,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  place.prefersDirections
+                      ? Icons.directions_rounded
+                      : Icons.map_outlined,
+                  size: 15,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    place.prefersDirections
+                        ? 'Directions · ${place.name}'
+                        : 'Map · ${place.name}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _imageFallback() => DecoratedBox(
     decoration: BoxDecoration(
@@ -1457,7 +1478,6 @@ class _RichAiText extends StatelessWidget {
                   child: Text.rich(
                     TextSpan(
                       style: const TextStyle(
-                        fontFamily: 'Roboto',
                         color: wonderlaNavy,
                         fontSize: 13.8,
                         height: 1.48,
@@ -1479,7 +1499,6 @@ class _RichAiText extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 style: TextStyle(
-                  fontFamily: 'Roboto',
                   color: wonderlaNavy,
                   fontSize: isHeading ? 14.3 : 13.8,
                   fontWeight: isHeading ? FontWeight.w800 : FontWeight.w500,
@@ -1497,7 +1516,6 @@ class _RichAiText extends StatelessWidget {
       return Text(
         text,
         style: const TextStyle(
-          fontFamily: 'Roboto',
           color: wonderlaNavy,
           fontSize: 13.8,
           height: 1.5,

@@ -15,6 +15,7 @@ export type Role = "superadmin" | "park";
 
 export const EDIT_SECTIONS = [
   "Park overview",
+  "Home card labels",
   "Rides",
   "Events",
   "Dining & menus",

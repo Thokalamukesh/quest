@@ -412,4 +412,137 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets(
+    'VisitorHome with all 9 shortcuts and highlights renders without overflow on 375x667 phones',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final config = _parkWithCmsDirections();
+      config['homeShortcuts'] = [
+        {'key': 'parkMap', 'visible': true},
+        {'key': 'rides', 'visible': true},
+        {'key': 'events', 'visible': true},
+        {'key': 'diningMenu', 'visible': true},
+        {'key': 'liveWaitTimes', 'visible': true},
+        {'key': 'wavePool', 'visible': true},
+        {'key': 'rideGuidelines', 'visible': true},
+        {'key': 'safetyHygiene', 'visible': true},
+        {'key': 'maintenanceLog', 'visible': true},
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildWonderlaTheme(),
+          home: VisitorHome(initialPark: config),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Explore Wonderla'), findsOneWidget);
+      expect(find.text('Ask Chiku'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Ask Chiku multi-card place strip renders long descriptions without vertical overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final service = WonderlaAiService(
+        baseUrl: '',
+        streamOverride: ({
+          required parkSlug,
+          required message,
+          required history,
+          required parkConfig,
+        }) => Stream.fromIterable([
+          const AiTextChunkEvent('Here are two awesome rides!'),
+          const AiPlacesEvent([
+            AiSuggestedPlace(
+              name: 'Mission Interstellar Space Adventure',
+              category: 'Ride',
+              subtitle:
+                  'Blast through cosmic chaos on a wild, out-of-this-world 4K dome space adventure ride for thrill lovers!',
+              badge: '15 min wait',
+              action: 'directions',
+            ),
+            AiSuggestedPlace(
+              name: 'Greens Pure Veg Family Restaurant',
+              category: 'Dining',
+              subtitle:
+                  'Wholesome South Indian & North Indian pure vegetarian meals right beside the Wave Pool entrance.',
+              badge: 'Pure Veg',
+              action: 'directions',
+            ),
+          ]),
+          const AiDoneEvent(mode: 'local_tools'),
+        ]),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildWonderlaTheme(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: FilledButton(
+                  onPressed: () => showWonderlaAiAssistantSheet(
+                    ctx,
+                    parkConfig: _parkWithCmsDirections(),
+                    baseUrl: '',
+                    aiService: service,
+                  ),
+                  child: const Text('Open Chiku'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Chiku'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan my rides today'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Mission Interstellar Space Adventure'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test('Ask Chiku offline dining query does not treat non-veg as veg-only', () async {
+    final park = _parkWithCmsDirections();
+    (park['dining'] as List).add({
+      'img': '',
+      'name': 'Grill House',
+      'cuisine': 'Non-Veg BBQ',
+      'description': 'Chicken tikka and biryani.',
+      'items': [
+        {'name': 'Chicken Biryani', 'price': '₹320', 'veg': false},
+      ],
+    });
+
+    final service = WonderlaAiService(baseUrl: '');
+    final events = await service
+        .ask(
+          parkSlug: 'bengaluru',
+          message: 'Best non-veg restaurant please',
+          parkConfig: park,
+        )
+        .toList();
+    final fullText = events
+        .whereType<AiTextChunkEvent>()
+        .map((e) => e.text)
+        .join();
+    expect(fullText, contains('Grill House'));
+  });
 }

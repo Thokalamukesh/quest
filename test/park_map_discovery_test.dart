@@ -457,4 +457,89 @@ void main() {
       expect(find.text('₹150'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'VisitorSectionScreen Dining searches menu dish names and does not treat Non-Vegetarian as Pure Veg',
+    (tester) async {
+      final config = _sampleParkConfig();
+      (config['dining'] as List).add({
+        'img': '',
+        'name': 'Grill House',
+        'cuisine': 'Non-Vegetarian BBQ',
+        'description': 'Fresh grilled meats.',
+        'tags': ['Non-Vegetarian'],
+        'items': <Map<String, dynamic>>[],
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VisitorSectionScreen(
+            title: 'DINING & MENU',
+            config: config,
+            api: CmsApi(baseUrl: 'http://localhost:3000'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Search by dish name ("Masala Dosa") finds Park View Restaurant.
+      await tester.enterText(find.byType(TextField).first, 'Masala Dosa');
+      await tester.pumpAndSettle();
+      expect(find.text('Park View Restaurant'), findsOneWidget);
+      expect(find.text('Grill House'), findsNothing);
+
+      // Clear search and test Pure Veg filter excludes "Non-Vegetarian BBQ".
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pure Veg'));
+      await tester.pumpAndSettle();
+      expect(find.text('Park View Restaurant'), findsOneWidget);
+      expect(find.text('Grill House'), findsNothing);
+    },
+  );
+
+  test(
+    'ParkDiscoveryCatalog.fromRideEntry preserves CMS ride directions and avoids Bengaluru coords for other parks',
+    () {
+      final kochiConfig = <String, dynamic>{
+        'slug': 'kochi',
+        'name': 'Wonderla Kochi',
+        'location': 'Pallikkara, Kochi',
+        'rides': [
+          {
+            'title': 'Recoil',
+            'description': 'Reverse coaster in Kochi',
+            'directions': 'Near Land Zone entrance',
+            'directionsUrl': 'https://maps.google.com/?q=10.0261,76.3921',
+          },
+          {
+            'title': 'Wave Pool',
+            'description': 'Kochi wave pool without explicit coords',
+          },
+        ],
+        'parkMap': {
+          'places': [
+            {'name': 'Wave Pool', 'category': 'Water ride', 'x': 47, 'y': 50},
+          ],
+        },
+      };
+
+      final recoil = ParkDiscoveryCatalog.fromRideEntry(
+        (kochiConfig['rides'] as List)[0] as Map<String, dynamic>,
+        config: kochiConfig,
+        baseUrl: 'http://localhost:3000',
+      );
+      expect(recoil.directionsNote, 'Near Land Zone entrance');
+      expect(recoil.directionsUrl, 'https://maps.google.com/?q=10.0261,76.3921');
+      expect(recoil.position?.latitude, closeTo(10.0261, 0.0001));
+
+      final wavePool = ParkDiscoveryCatalog.fromRideEntry(
+        (kochiConfig['rides'] as List)[1] as Map<String, dynamic>,
+        config: kochiConfig,
+        baseUrl: 'http://localhost:3000',
+      );
+      // Must NOT attach Bengaluru coordinates (12.83...) to Kochi's Wave Pool!
+      expect(wavePool.position, isNull);
+    },
+  );
 }

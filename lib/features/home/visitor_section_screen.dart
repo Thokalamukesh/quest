@@ -78,12 +78,14 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
   }
 
   Future<void> _refresh() async {
+    final slug = (_config['slug'] ?? widget.config['slug'])?.toString().trim() ?? '';
+    if (slug.isEmpty) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      _config = await widget.api.park(widget.config['slug'] as String);
+      _config = await widget.api.park(slug);
       _rebuildRideCache();
     } catch (e) {
       _error = e.toString();
@@ -137,9 +139,9 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
 
   List<Map<String, dynamic>> _list(String key) =>
       List<Map<String, dynamic>>.from(
-        (_config[key] as List? ?? []).map(
-          (e) => Map<String, dynamic>.from(e as Map),
-        ),
+        (_config[key] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)),
       );
   @override
   Widget build(BuildContext context) {
@@ -150,10 +152,10 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
           onPressed: _openParkMap,
           icon: const Icon(Icons.map_outlined),
         ),
-      if (['RIDES & WATER ACTIVITIES', 'MAINTENANCE LOG'].contains(widget.title))
+      if (widget.api.baseUrl.isNotEmpty)
         IconButton(
           tooltip: 'Refresh',
-          onPressed: _refresh,
+          onPressed: _loading ? null : _refresh,
           icon: const Icon(Icons.refresh_rounded),
         ),
     ];
@@ -504,20 +506,23 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
   ];
 
   bool _isPureVegOutlet(Map<String, dynamic> outlet) {
+    final items = outlet['items'];
+    if (items is List) {
+      final menuMaps = items.whereType<Map>().toList();
+      if (menuMaps.isNotEmpty) {
+        return menuMaps.every((it) => it['veg'] == true);
+      }
+    }
     final cuisine = (outlet['cuisine']?.toString() ?? '').toLowerCase();
     final tags = (outlet['tags'] is List)
         ? (outlet['tags'] as List).join(' ').toLowerCase()
         : '';
-    if (cuisine.contains('pure veg') ||
-        cuisine.contains('vegetarian') ||
-        tags.contains('vegetarian')) {
-      return true;
+    final combined = '$cuisine $tags';
+    if (RegExp(r'\bnon[\s-]*veg').hasMatch(combined)) {
+      return false;
     }
-    final items = outlet['items'];
-    if (items is List && items.isNotEmpty) {
-      return items.whereType<Map>().every((it) => it['veg'] == true);
-    }
-    return false;
+    return combined.contains('pure veg') ||
+        RegExp(r'\bvegetarian\b').hasMatch(combined);
   }
 
   List<Widget> _dining() {
@@ -527,10 +532,17 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
         .where((outlet) {
           if (_vegDiningOnly && !_isPureVegOutlet(outlet)) return false;
           if (query.isNotEmpty) {
+            final dishNames = outlet['items'] is List
+                ? (outlet['items'] as List)
+                      .whereType<Map>()
+                      .map((it) => it['name']?.toString() ?? '')
+                      .join(' ')
+                : '';
             final haystack = [
               outlet['name'],
               outlet['cuisine'],
               outlet['description'],
+              dishNames,
               if (outlet['tags'] is List) (outlet['tags'] as List).join(' '),
             ].whereType<Object>().join(' ').toLowerCase();
             if (!haystack.contains(query)) return false;
@@ -739,16 +751,19 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                               height: 1.15,
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Text(
-                            outlet['description']?.toString() ?? '',
-                            style: const TextStyle(
-                              color: wonderlaMuted,
-                              fontWeight: FontWeight.w700,
-                              height: 1.35,
-                              fontSize: 12.5,
+                          if ((outlet['description']?.toString().trim() ?? '')
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              outlet['description'].toString().trim(),
+                              style: const TextStyle(
+                                color: wonderlaMuted,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                                fontSize: 12.5,
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 10),
                           Row(
                             children: [
@@ -1000,15 +1015,19 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     );
   }
 
-  List<Widget> _guidelines() => [
-    for (final item in _list('rideGuidelines'))
-      _textCard(
-        item['title']?.toString() ?? '',
-        item['description']?.toString() ?? '',
-        icon: Icons.straighten_rounded,
-        trailing: item['minHeight']?.toString(),
-      ),
-  ];
+  List<Widget> _guidelines() {
+    final items = _list('rideGuidelines');
+    return [
+      if (items.isEmpty) _empty('Ride guidelines'),
+      for (final item in items)
+        _textCard(
+          item['title']?.toString() ?? '',
+          item['description']?.toString() ?? '',
+          icon: Icons.straighten_rounded,
+          trailing: item['minHeight']?.toString(),
+        ),
+    ];
+  }
 
   List<Widget> _wave() {
     final sessions = _list('waveRainDance');
@@ -1021,7 +1040,10 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
   Widget _waveActivityCard(Map<String, dynamic> item) {
     final title = item['title']?.toString() ?? '';
     final duration = item['rideDuration'] ?? 0;
-    final slots = List<String>.from(item['timeSlot'] as List? ?? const []);
+    final slots = (item['timeSlot'] as List? ?? const [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
     final nextIndex = ParkScheduleHelper.nextSlotIndex(slots);
 
     return Card(
@@ -1165,15 +1187,19 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     );
   }
 
-  List<Widget> _safety() => [
-    for (final item in _list('safetyHygiene'))
-      _mediaCard(
-        item,
-        fallbackIcon: Icons.shield_outlined,
-        tint: const Color(0xFFE6F5EE),
-        iconColor: wonderlaSuccess,
-      ),
-  ];
+  List<Widget> _safety() {
+    final items = _list('safetyHygiene');
+    return [
+      if (items.isEmpty) _empty('Safety & hygiene'),
+      for (final item in items)
+        _mediaCard(
+          item,
+          fallbackIcon: Icons.shield_outlined,
+          tint: const Color(0xFFE6F5EE),
+          iconColor: wonderlaSuccess,
+        ),
+    ];
+  }
   List<Widget> _maintenance() {
     final entries = _list('maintenanceLog');
     if (entries.isEmpty) return [_empty('Maintenance log')];
@@ -1340,7 +1366,8 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (event && item['time'] != null)
+                if (event &&
+                    (item['time']?.toString().trim().isNotEmpty ?? false))
                   Container(
                     margin: const EdgeInsets.only(bottom: 7),
                     padding: const EdgeInsets.symmetric(
@@ -1361,7 +1388,7 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          item['time'].toString(),
+                          item['time'].toString().trim(),
                           style: const TextStyle(
                             color: wonderlaNavy,
                             fontSize: 11.5,

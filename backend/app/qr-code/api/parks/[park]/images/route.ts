@@ -12,6 +12,9 @@ const extensions: Record<string, string> = { "image/jpeg": ".jpg", "image/png": 
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ park: string }> }) {
   const { park } = await params;
+  if (!/^[a-z0-9-]+$/.test(park)) {
+    return NextResponse.json({ ok: false, error: "Invalid park." }, { status: 400 });
+  }
   if (!canEditPark(await sessionFromRequest(request), park)) return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
   try {
     const form = await request.formData();

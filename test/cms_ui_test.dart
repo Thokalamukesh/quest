@@ -444,4 +444,85 @@ void main() {
       expect(find.text('Copy link'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'CMS Event editor uses text keyboard for time while Wait Times parses numeric minutes',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeCmsApi();
+      await tester.pumpWidget(
+        _wrapApp(
+          CmsScreen(
+            api: api,
+            initialUser: const {'username': 'superadmin', 'role': 'superadmin'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Events and check Time field keyboardType is NOT numeric
+      await tester.tap(find.text('Events').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add event'));
+      await tester.pumpAndSettle();
+
+      final eventTimeField = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Time'),
+      );
+      expect(
+        eventTimeField.keyboardType,
+        isNot(const TextInputType.numberWithOptions(decimal: true)),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Event name'),
+        'Night Parade',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Time'),
+        '07:45 PM',
+      );
+      await tester.tap(find.text('Save item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Night Parade'), findsOneWidget);
+      expect(find.text('07:45 PM'), findsOneWidget);
+
+      // Open Live wait times and verify numeric keyboard + unit extraction ("15 min" -> 15)
+      await tester.tap(find.text('Live wait times').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add wait time'));
+      await tester.pumpAndSettle();
+
+      final waitField = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Wait time in minutes'),
+      );
+      expect(
+        waitField.keyboardType,
+        const TextInputType.numberWithOptions(decimal: true),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Ride name'),
+        'Flash Tower',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Wait time in minutes'),
+        '15 min',
+      );
+      await tester.tap(find.text('Save item'));
+      await tester.pumpAndSettle();
+      expect(find.text('15 min wait'), findsOneWidget);
+
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      final savedWaits =
+          api._parkConfigs['bengaluru']!['liveWaitTimes'] as List;
+      final flashWait = savedWaits.cast<Map>().firstWhere(
+        (w) => w['title'] == 'Flash Tower',
+      );
+      expect(flashWait['time'], 15);
+    },
+  );
 }

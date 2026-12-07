@@ -45,6 +45,20 @@ class CmsApi {
     'Cookie': ?_cookie,
   };
 
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    if (body.trim().isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic>
+          ? decoded
+          : decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
   Future<Map<String, dynamic>> _json(
     String path, {
     String method = 'GET',
@@ -58,9 +72,7 @@ class CmsApi {
     if (body != null) request.body = jsonEncode(body);
     final response = await _httpClient.send(request);
     final result = await http.Response.fromStream(response);
-    final data = result.body.isEmpty
-        ? <String, dynamic>{}
-        : jsonDecode(result.body) as Map<String, dynamic>;
+    final data = _decodeJsonObject(result.body);
     _saveCookie(result.headers);
     if (result.statusCode < 200 ||
         result.statusCode >= 300 ||
@@ -217,9 +229,7 @@ class CmsApi {
           );
     final streamed = await _httpClient.send(request);
     final response = await http.Response.fromStream(streamed);
-    final data = response.body.isEmpty
-        ? <String, dynamic>{}
-        : jsonDecode(response.body) as Map<String, dynamic>;
+    final data = _decodeJsonObject(response.body);
     if (response.statusCode < 200 ||
         response.statusCode >= 300 ||
         data['ok'] != true) {

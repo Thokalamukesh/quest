@@ -427,8 +427,8 @@ class WonderlaAiService {
 
     final sortedWaits = [...waits]
       ..sort(
-        (a, b) => (num.tryParse('${a['time']}') ?? 999).compareTo(
-          num.tryParse('${b['time']}') ?? 999,
+        (a, b) => (_parseWaitMinutes(a['time']) ?? 999).compareTo(
+          _parseWaitMinutes(b['time']) ?? 999,
         ),
       );
     if (asksWait) {
@@ -439,6 +439,7 @@ class WonderlaAiService {
       await Future<void>.delayed(const Duration(milliseconds: 70));
       for (final w in sortedWaits.take(3)) {
         final name = w['title']?.toString() ?? '';
+        final waitMins = _parseWaitMinutes(w['time']);
         if (name.isNotEmpty && !places.containsKey(name.toLowerCase())) {
           final matchedRide = rides.firstWhere(
             (r) =>
@@ -454,7 +455,7 @@ class WonderlaAiService {
                 ? w['img']?.toString()
                 : matchedRide['img']?.toString(),
             subtitle: w['description']?.toString(),
-            badge: '${w['time']} min wait',
+            badge: waitMins != null ? '$waitMins min wait' : 'Ride',
             directions: matchedRide['directions']?.toString(),
             directionsUrl: matchedRide['directionsUrl']?.toString(),
             action: 'directions',
@@ -487,7 +488,9 @@ class WonderlaAiService {
 
     final matchedDining = <Map<String, dynamic>>[];
     if (asksFood) {
-      final vegOnly = RegExp(r'(pure veg|\bveg\b|vegetarian)').hasMatch(lower);
+      final vegOnly =
+          RegExp(r'(pure veg|\bveg\b|vegetarian)').hasMatch(lower) &&
+          !RegExp(r'(non[\s-]*veg|chicken|mutton|fish|egg)').hasMatch(lower);
       yield AiToolStatusEvent(
         tool: 'getDiningAndMenus',
         label: vegOnly
@@ -805,12 +808,31 @@ class WonderlaAiService {
     return 105;
   }
 
+  static int? _parseWaitMinutes(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is num) {
+      return raw.isFinite && raw >= 0 ? raw.round() : null;
+    }
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+    final direct = num.tryParse(text);
+    if (direct != null && direct.isFinite && direct >= 0) {
+      return direct.round();
+    }
+    final match = RegExp(r'\d+(?:\.\d+)?').firstMatch(text);
+    if (match == null) return null;
+    final extracted = num.tryParse(match.group(0)!);
+    return extracted != null && extracted.isFinite && extracted >= 0
+        ? extracted.round()
+        : null;
+  }
+
   static int? _findWait(List<Map<String, dynamic>> waits, String rideTitle) {
     final target = rideTitle.toLowerCase().trim();
     for (final w in waits) {
       final t = w['title']?.toString().toLowerCase().trim() ?? '';
       if (t == target || t.contains(target) || target.contains(t)) {
-        return num.tryParse('${w['time']}')?.round();
+        return _parseWaitMinutes(w['time']);
       }
     }
     return null;

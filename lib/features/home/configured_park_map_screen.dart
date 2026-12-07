@@ -142,6 +142,18 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
   }
 
   LatLng? get _configuredCenter {
+    final lat = double.tryParse('${_map['centerLat']}');
+    final lng = double.tryParse('${_map['centerLng']}');
+    if (lat != null &&
+        lng != null &&
+        lat.isFinite &&
+        lng.isFinite &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180) {
+      return LatLng(lat, lng);
+    }
     final identity = _parkIdentity;
     for (final entry in wonderlaParkCoordinates.entries) {
       final aliases = switch (entry.key) {
@@ -152,16 +164,6 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       if (aliases.any(identity.contains)) {
         return LatLng(entry.value.$1, entry.value.$2);
       }
-    }
-    final lat = double.tryParse('${_map['centerLat']}');
-    final lng = double.tryParse('${_map['centerLng']}');
-    if (lat != null &&
-        lng != null &&
-        lat >= -90 &&
-        lat <= 90 &&
-        lng >= -180 &&
-        lng <= 180) {
-      return LatLng(lat, lng);
     }
     for (final item in _catalog.items) {
       if (item.position != null) return item.position;
@@ -294,12 +296,22 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       setState(() {
         _parkConfig = latest;
         _rebuildCatalog();
+        _center = _configuredCenter ?? _center;
         if (_selected != null) {
           final currentId = _selected!.id;
           _selected = _catalog.items.cast<ParkDiscoveryItem?>().firstWhere(
             (i) => i?.id == currentId,
             orElse: () => _selected,
           );
+        }
+        if (_activeDirectionsItem != null) {
+          final activeId = _activeDirectionsItem!.id;
+          _activeDirectionsItem = _catalog.items
+              .cast<ParkDiscoveryItem?>()
+              .firstWhere(
+                (i) => i?.id == activeId,
+                orElse: () => _activeDirectionsItem,
+              );
         }
       });
     } catch (_) {
@@ -1934,12 +1946,21 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                   ),
                   IconButton(
                     tooltip: 'Clear directions',
-                    onPressed: () => setState(() {
-                      _route = null;
-                      _activeDirectionsItem = null;
-                      _selected = null;
-                      _routeError = null;
-                    }),
+                    onPressed: () {
+                      _routeRequestId++;
+                      _rerouteBannerTimer?.cancel();
+                      setState(() {
+                        _route = null;
+                        _activeDirectionsItem = null;
+                        _selected = null;
+                        _routeError = null;
+                        _routing = false;
+                        _rerouting = false;
+                        _arrived = false;
+                        _rerouteBannerMessage = null;
+                        _lastRerouteAt = null;
+                      });
+                    },
                     icon: const Icon(Icons.close_rounded, color: Colors.white),
                   ),
                 ],

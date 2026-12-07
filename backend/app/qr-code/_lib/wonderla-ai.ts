@@ -96,13 +96,27 @@ function classifyRideCategory(ride: MediaItem): "kids" | "family" | "water" | "t
   return "family";
 }
 
+function parseWaitMinutes(raw: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null;
+  }
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  const direct = Number(text);
+  if (Number.isFinite(direct) && direct >= 0) return Math.round(direct);
+  const match = text.match(/\d+(?:\.\d+)?/);
+  if (!match) return null;
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : null;
+}
+
 function findWaitMinutes(cfg: ParkConfig, rideName: string): number | null {
   const target = normalize(rideName);
   const hit = (cfg.liveWaitTimes ?? []).find((w) => {
     const n = normalize(w.title);
     return n === target || n.includes(target) || target.includes(n);
   });
-  return hit ? Number(hit.time) : null;
+  return hit ? parseWaitMinutes(hit.time) : null;
 }
 
 function findMaintenance(cfg: ParkConfig, rideName: string) {
@@ -274,10 +288,13 @@ function executeWaitTimesTool(
   const waits = (cfg.liveWaitTimes ?? [])
     .map((w) => ({
       title: w.title,
-      waitMinutes: Number(w.time),
+      waitMinutes: parseWaitMinutes(w.time),
       description: w.description,
     }))
-    .filter((w) => args.maxWaitMinutes == null || w.waitMinutes <= args.maxWaitMinutes)
+    .filter((w): w is { title: string; waitMinutes: number; description: string } =>
+      w.waitMinutes != null &&
+      (args.maxWaitMinutes == null || w.waitMinutes <= args.maxWaitMinutes),
+    )
     .sort((a, b) => a.waitMinutes - b.waitMinutes);
 
   for (const w of waits.slice(0, 3)) {

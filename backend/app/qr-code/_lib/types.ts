@@ -91,8 +91,15 @@ export interface ParkMapPlace {
 export interface ParkMapConfig {
   img: string; // map image URL
   description: string;
+  centerLat?: number;
+  centerLng?: number;
   zones: ParkMapZone[];
   places?: ParkMapPlace[];
+}
+
+export interface HomeShortcutSetting {
+  key: string;
+  visible: boolean;
 }
 
 /* Emoji (or short text) icons for the landing tiles — editable per park. */
@@ -115,6 +122,19 @@ export interface ParkConfig {
   active: boolean; // show in public park index
   logoUrl?: string; // header logo image; empty => text wordmark
   heroImageUrl?: string; // optional landing banner, kept separate from the interactive park map
+  heroVideoUrl?: string; // optional landing banner video
+  exploreParkMapImageUrl?: string;
+  exploreRidesImageUrl?: string;
+  exploreEventsImageUrl?: string;
+  exploreDiningImageUrl?: string;
+  exploreWaitTimesImageUrl?: string;
+  exploreGuidelinesImageUrl?: string;
+  exploreWaveImageUrl?: string;
+  exploreSafetyImageUrl?: string;
+  exploreMaintenanceImageUrl?: string;
+  homeShortcuts?: HomeShortcutSetting[];
+  homeCardLabels?: Record<string, string>;
+  homeCardVisibility?: Record<string, boolean>;
   landingIcons?: LandingIcons;
   rides: MediaItem[];
   events: EventItem[];

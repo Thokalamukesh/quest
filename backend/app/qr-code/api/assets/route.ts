@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const key = request.nextUrl.searchParams.get("key") || "";
-  if (!/^uploads\/qr-code\/[a-z0-9-]+\/[a-f0-9-]+\.(?:jpg|png|webp|gif)$/i.test(key)) {
+  if (!/^uploads\/qr-code\/[a-z0-9-]+\/[a-f0-9-]+\.(?:jpg|png|webp|gif|mp4|webm|mov)$/i.test(key)) {
     return new NextResponse("Not found", { status: 404 });
   }
 

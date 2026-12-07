@@ -101,7 +101,10 @@ function normalizePermissions(role: Role, permissions?: string[]): string[] {
   if (permissions === undefined) return ["all"];
   if (!Array.isArray(permissions)) throw new Error("Choose at least one access section");
   if (permissions.includes("all")) return ["all"];
-  const valid = [...new Set(permissions)].filter((value): value is EditSection =>
+  const mapped = permissions.map((value) =>
+    value === "Home cards" ? "Home card labels" : value,
+  );
+  const valid = [...new Set(mapped)].filter((value): value is EditSection =>
     (EDIT_SECTIONS as readonly string[]).includes(value),
   );
   if (valid.length === 0) throw new Error("Choose at least one access section");

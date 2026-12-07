@@ -9,9 +9,14 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ park: string }> };
 
+const SLUG_PATTERN = /^[a-z0-9-]+$/;
+
 // Public: read one park's full config
 export async function GET(_req: NextRequest, { params }: Ctx) {
   const { park } = await params;
+  if (!SLUG_PATTERN.test(park)) {
+    return NextResponse.json({ ok: false, error: "Invalid park." }, { status: 400 });
+  }
   const cfg = await getPark(park);
   if (!cfg) return NextResponse.json({ ok: false, error: "Not found" }, { status: 404 });
   return NextResponse.json({ ok: true, config: cfg }, { headers: { "Cache-Control": "no-store, max-age=0" } });
@@ -20,6 +25,9 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 // Superadmin (any park) or park user (own park): update config
 export async function PUT(req: NextRequest, { params }: Ctx) {
   const { park } = await params;
+  if (!SLUG_PATTERN.test(park)) {
+    return NextResponse.json({ ok: false, error: "Invalid park." }, { status: 400 });
+  }
   const session = await sessionFromRequest(req);
   if (!canEditPark(session, park)) {
     return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
@@ -41,16 +49,38 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
 
   if (!isSuperadmin(session)) {
     const sectionFields: Record<(typeof EDIT_SECTIONS)[number], (keyof ParkConfig)[]> = {
-      "Park overview": ["name", "location", "logoUrl", "heroImageUrl", "landingIcons"],
-      "Rides": ["rides"], "Events": ["events"], "Dining & menus": ["dining"],
-      "Live wait times": ["liveWaitTimes"], "Wave pool & rain dance": ["waveRainDance"],
-      "Safety & hygiene": ["safetyHygiene"], "Maintenance log": ["maintenanceLog"],
-      "Ride guidelines": ["rideGuidelines"], "Park map & places": ["parkMap"],
+      "Park overview": [
+        "name",
+        "location",
+        "logoUrl",
+        "heroImageUrl",
+        "heroVideoUrl",
+        "exploreParkMapImageUrl",
+        "exploreRidesImageUrl",
+        "exploreEventsImageUrl",
+        "exploreDiningImageUrl",
+        "exploreWaitTimesImageUrl",
+        "exploreGuidelinesImageUrl",
+        "exploreWaveImageUrl",
+        "exploreSafetyImageUrl",
+        "exploreMaintenanceImageUrl",
+        "landingIcons",
+      ],
+      "Home card labels": ["homeShortcuts", "homeCardLabels", "homeCardVisibility"],
+      "Rides": ["rides"],
+      "Events": ["events"],
+      "Dining & menus": ["dining"],
+      "Live wait times": ["liveWaitTimes"],
+      "Wave pool & rain dance": ["waveRainDance"],
+      "Safety & hygiene": ["safetyHygiene"],
+      "Maintenance log": ["maintenanceLog"],
+      "Ride guidelines": ["rideGuidelines"],
+      "Park map & places": ["parkMap"],
     };
     const allowed = new Set<keyof ParkConfig>(
       EDIT_SECTIONS.filter((section) => canEditSection(session, section)).flatMap((section) => sectionFields[section]),
     );
-    const protectedKeys: (keyof ParkConfig)[] = ["name", "location", "logoUrl", "heroImageUrl", "landingIcons", "rides", "events", "dining", "liveWaitTimes", "waveRainDance", "safetyHygiene", "maintenanceLog", "rideGuidelines", "parkMap"];
+    const protectedKeys = Array.from(new Set(Object.values(sectionFields).flat()));
     const forbidden = protectedKeys.filter((key) => !allowed.has(key) && Object.hasOwn(body, key) && !isDeepStrictEqual(body[key], existing[key]));
     if (forbidden.length) return NextResponse.json({ ok: false, error: "You do not have access to edit these sections." }, { status: 403 });
   }
@@ -67,6 +97,9 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
 // Superadmin only: delete a park
 export async function DELETE(req: NextRequest, { params }: Ctx) {
   const { park } = await params;
+  if (!SLUG_PATTERN.test(park)) {
+    return NextResponse.json({ ok: false, error: "Invalid park." }, { status: 400 });
+  }
   if (!isSuperadmin(await sessionFromRequest(req))) {
     return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
   }

@@ -543,6 +543,7 @@ class _VisitorHomeState extends State<VisitorHome> {
         imageUrl: meta.imageUrl,
         gradient: theme.richGradient,
         compact: compact,
+        expandToFill: expandToFill,
         delay: (delayOffset + i) * 40,
         onTap: () => _openSection(shortcut),
       );
@@ -648,8 +649,35 @@ class _VisitorHomeState extends State<VisitorHome> {
               final horizontalPad = compactHome ? 14.0 : 22.0;
               final contentWidth =
                   (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 1400.0);
+              final hasNextActivity =
+                  ParkScheduleHelper.nextActivity(cfg) != null;
+              final hasQuickPills =
+                  ParkScheduleHelper.shortestWait(cfg) != null ||
+                  SavedPlacesStore.instance.savedCount(
+                        cfg['slug']?.toString() ?? 'park',
+                      ) >
+                      0;
+              final spotlightCount =
+                  shortcuts.length >= 2 ? 2 : shortcuts.length;
+              final restCount = (shortcuts.length - spotlightCount).clamp(0, 99);
+              final midCols = contentWidth < 310
+                  ? 2
+                  : contentWidth >= 680
+                  ? 4
+                  : 3;
+              final midCount = restCount <= midCols ? restCount : midCols;
+              final dockCount = (restCount - midCount).clamp(0, 99);
+              final dockRowsCount = (dockCount + 1) ~/ 2;
+              final minRequiredHeight =
+                  176.0 +
+                  (hasNextActivity ? 84.0 : 0.0) +
+                  (hasQuickPills ? 44.0 : 0.0) +
+                  (spotlightCount > 0 ? 124.0 : 0.0) +
+                  (midCount > 0 ? 128.0 : 0.0) +
+                  (dockRowsCount * 74.0);
               final expandToFill =
-                  viewport.maxHeight >= 660 && shortcuts.length <= 9;
+                  viewport.maxHeight >= minRequiredHeight &&
+                  shortcuts.length <= 9;
 
               final grid = _tileGrid(
                 shortcuts,
@@ -1288,6 +1316,7 @@ class _SpotlightTile extends StatelessWidget {
     required this.compact,
     required this.delay,
     required this.onTap,
+    this.expandToFill = false,
   });
 
   final String title;
@@ -1300,6 +1329,7 @@ class _SpotlightTile extends StatelessWidget {
   final bool compact;
   final int delay;
   final VoidCallback? onTap;
+  final bool expandToFill;
 
   String _titleCase(String value) => value
       .split(' ')
@@ -1339,7 +1369,9 @@ class _SpotlightTile extends StatelessWidget {
     final displayTitle = titleCase ? _titleCase(title) : title;
     return _PressableCard(
       child: Container(
-        constraints: BoxConstraints(minHeight: compact ? 126 : 142),
+        constraints: expandToFill
+            ? null
+            : BoxConstraints(minHeight: compact ? 126 : 142),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             boxShadow: const [
