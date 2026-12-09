@@ -489,6 +489,35 @@ class _VisitorHomeState extends State<VisitorHome> {
     ),
   };
 
+  String _dynamicSubtitle(String keyName, Map<String, dynamic> config) {
+    switch (keyName) {
+      case 'parkMap':
+        return 'Live wayfinding';
+      case 'rides':
+        final count = (config['rides'] as List?)?.length ?? 0;
+        return count > 0 ? '$count thrills & queues' : 'Thrills & queues';
+      case 'events':
+        return 'Shows & parades';
+      case 'diningMenu':
+        final count = (config['dining'] as List?)?.length ?? 0;
+        return count > 0
+            ? '$count food ${count == 1 ? 'court' : 'courts'}'
+            : 'Food courts & menus';
+      case 'liveWaitTimes':
+        return 'Real-time queue waits';
+      case 'wavePool':
+        return 'Daily wave & rain sessions';
+      case 'rideGuidelines':
+        return 'Height & locker rules';
+      case 'safetyHygiene':
+        return 'Park standards & first aid';
+      case 'maintenanceLog':
+        return 'Daily ride inspections';
+      default:
+        return '';
+    }
+  }
+
   Widget _tileGrid(
     List<HomeShortcutDefinition> shortcuts,
     Map<String, dynamic> config, {
@@ -500,105 +529,93 @@ class _VisitorHomeState extends State<VisitorHome> {
     if (shortcuts.isEmpty) return const SizedBox.shrink();
     final gap = compact ? 10.0 : 12.0;
 
-    // Tier 1: Spotlight primary pair (first 2 items, e.g. Park Map & Rides).
-    final spotlightCount = shortcuts.length >= 2 ? 2 : shortcuts.length;
-    final spotlight = shortcuts.sublist(0, spotlightCount);
-    final rest = shortcuts.sublist(spotlightCount);
+    // Top 2x2 grid for primary attractions (up to 4 cards), followed by sleek
+    // full-width horizontal cards for park info & secondary items.
+    final gridCount = shortcuts.length >= 4 ? 4 : shortcuts.length;
+    final gridItems = shortcuts.sublist(0, gridCount);
+    final listItems = shortcuts.sublist(gridCount);
 
-    // Tier 2: Vibrant square row (3 items on mobile, 4 on wide).
-    final midCols = availableWidth < 310
-        ? 2
-        : availableWidth >= 680
-        ? 4
-        : 3;
-    final midCount = rest.length <= midCols ? rest.length : midCols;
-    final middle = rest.sublist(0, midCount);
-    final dock = rest.sublist(midCount);
-
-    Widget buildRow(
-      List<HomeShortcutDefinition> items,
-      Widget Function(HomeShortcutDefinition shortcut, int index) builder,
-    ) {
+    Widget buildGridRow(List<HomeShortcutDefinition> items, int rowIndex) {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) SizedBox(width: gap),
-            Expanded(child: builder(items[i], i)),
+            Expanded(
+              child: Builder(
+                builder: (_) {
+                  final shortcut = items[i];
+                  final meta = _resolveShortcutMeta(shortcut, config);
+                  final theme = _cardTheme(shortcut.keyName);
+                  return ShortcutCard(
+                    title: meta.title,
+                    titleCase: meta.titleCase,
+                    subtitle: _dynamicSubtitle(shortcut.keyName, config),
+                    icon: shortcut.icon,
+                    imageUrl: meta.imageUrl,
+                    accentGradient: theme.gradient,
+                    accentIconColor: theme.iconColor,
+                    delay: (delayOffset + rowIndex * 2 + i) * 35,
+                    compact: compact,
+                    onTap: () => _openSection(shortcut),
+                  );
+                },
+              ),
+            ),
           ],
         ],
       );
       return expandToFill ? row : IntrinsicHeight(child: row);
     }
 
-    final spotlightRow = buildRow(spotlight, (shortcut, i) {
-      final meta = _resolveShortcutMeta(shortcut, config);
-      final theme = _cardTheme(shortcut.keyName);
-      return _SpotlightTile(
-        title: meta.title,
-        titleCase: meta.titleCase,
-        badge: theme.badge,
-        subtitle: theme.subtitle,
-        icon: shortcut.icon,
-        imageUrl: meta.imageUrl,
-        gradient: theme.richGradient,
-        compact: compact,
-        expandToFill: expandToFill,
-        delay: (delayOffset + i) * 40,
-        onTap: () => _openSection(shortcut),
-      );
-    });
+    final gridRows = <Widget>[
+      for (var r = 0; r < gridItems.length; r += 2)
+        buildGridRow(
+          gridItems.sublist(r, (r + 2).clamp(0, gridItems.length)),
+          r ~/ 2,
+        ),
+    ];
 
-    final middleRow = middle.isEmpty
-        ? null
-        : buildRow(middle, (shortcut, i) {
+    final horizontalRows = <Widget>[
+      for (var i = 0; i < listItems.length; i++)
+        Builder(
+          builder: (_) {
+            final shortcut = listItems[i];
             final meta = _resolveShortcutMeta(shortcut, config);
             final theme = _cardTheme(shortcut.keyName);
             return ShortcutCard(
               title: meta.title,
               titleCase: meta.titleCase,
+              subtitle: _dynamicSubtitle(shortcut.keyName, config),
               icon: shortcut.icon,
               imageUrl: meta.imageUrl,
               accentGradient: theme.gradient,
               accentIconColor: theme.iconColor,
-              expandMedia: expandToFill,
-              delay: (delayOffset + spotlight.length + i) * 40,
+              horizontal: true,
+              delay: (delayOffset + gridItems.length + i) * 35,
               compact: compact,
               onTap: () => _openSection(shortcut),
             );
-          });
-
-    final dockRows = <Widget>[
-      for (var r = 0; r < dock.length; r += 2)
-        buildRow(dock.sublist(r, (r + 2).clamp(0, dock.length)), (shortcut, i) {
-          final meta = _resolveShortcutMeta(shortcut, config);
-          final theme = _cardTheme(shortcut.keyName);
-          return ShortcutCard(
-            title: meta.title,
-            titleCase: meta.titleCase,
-            icon: shortcut.icon,
-            imageUrl: meta.imageUrl,
-            accentGradient: theme.gradient,
-            accentIconColor: theme.iconColor,
-            horizontal: true,
-            delay: (delayOffset + spotlight.length + middle.length + r + i) * 40,
-            compact: compact,
-            onTap: () => _openSection(shortcut),
-          );
-        }),
+          },
+        ),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (expandToFill) Expanded(flex: 38, child: spotlightRow) else spotlightRow,
-        if (middleRow != null) ...[
-          SizedBox(height: gap),
-          if (expandToFill) Expanded(flex: 36, child: middleRow) else middleRow,
+        for (var i = 0; i < gridRows.length; i++) ...[
+          if (i > 0) SizedBox(height: gap),
+          if (expandToFill) Expanded(flex: 28, child: gridRows[i]) else gridRows[i],
         ],
-        for (final dockRow in dockRows) ...[
-          SizedBox(height: gap),
-          if (expandToFill) Expanded(flex: 20, child: dockRow) else dockRow,
+        if (horizontalRows.isNotEmpty) ...[
+          SizedBox(height: gap + 2),
+          for (var i = 0; i < horizontalRows.length; i++) ...[
+            if (i > 0) SizedBox(height: compact ? 8 : 10),
+            if (expandToFill)
+              Expanded(flex: 15, child: horizontalRows[i])
+            else
+              horizontalRows[i],
+          ],
         ],
       ],
     );
@@ -626,29 +643,25 @@ class _VisitorHomeState extends State<VisitorHome> {
     final compactHome = MediaQuery.sizeOf(context).width < 390;
     return Scaffold(
       backgroundColor: _pale,
-      floatingActionButton: WonderlaAiFab(
-        onTap: () => _openAiAssistant(cfg),
-      ),
       body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFEFF4FB), Color(0xFFF8FAFE)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFE4EEFC),
+              Color(0xFFF3F7FD),
+              Color(0xFFFFF8E8),
+            ],
           ),
         ),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, viewport) {
-              final parkShortName = (cfg['name']?.toString().trim() ?? '')
-                  .replaceFirst(
-                    RegExp(r'^wonderla\s+', caseSensitive: false),
-                    '',
-                  );
               final shortcuts = _configuredShortcuts(cfg);
-              final horizontalPad = compactHome ? 14.0 : 22.0;
+              final horizontalPad = compactHome ? 16.0 : 22.0;
               final contentWidth =
-                  (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 1400.0);
+                  (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 900.0);
               final hasNextActivity =
                   ParkScheduleHelper.nextActivity(cfg) != null;
               final hasQuickPills =
@@ -657,24 +670,15 @@ class _VisitorHomeState extends State<VisitorHome> {
                         cfg['slug']?.toString() ?? 'park',
                       ) >
                       0;
-              final spotlightCount =
-                  shortcuts.length >= 2 ? 2 : shortcuts.length;
-              final restCount = (shortcuts.length - spotlightCount).clamp(0, 99);
-              final midCols = contentWidth < 310
-                  ? 2
-                  : contentWidth >= 680
-                  ? 4
-                  : 3;
-              final midCount = restCount <= midCols ? restCount : midCols;
-              final dockCount = (restCount - midCount).clamp(0, 99);
-              final dockRowsCount = (dockCount + 1) ~/ 2;
+              final gridCount = shortcuts.length >= 4 ? 4 : shortcuts.length;
+              final gridRowCount = (gridCount + 1) ~/ 2;
+              final listCount = (shortcuts.length - gridCount).clamp(0, 99);
               final minRequiredHeight =
-                  176.0 +
-                  (hasNextActivity ? 84.0 : 0.0) +
-                  (hasQuickPills ? 44.0 : 0.0) +
-                  (spotlightCount > 0 ? 124.0 : 0.0) +
-                  (midCount > 0 ? 128.0 : 0.0) +
-                  (dockRowsCount * 74.0);
+                  160.0 +
+                  (hasNextActivity ? 94.0 : 0.0) +
+                  (hasQuickPills ? 46.0 : 0.0) +
+                  (gridRowCount * 148.0) +
+                  (listCount * 76.0);
               final expandToFill =
                   viewport.maxHeight >= minRequiredHeight &&
                   shortcuts.length <= 9;
@@ -688,95 +692,54 @@ class _VisitorHomeState extends State<VisitorHome> {
                 expandToFill: expandToFill,
               );
 
-              final content = Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPad,
-                  12,
-                  horizontalPad,
-                  76,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Image.asset(
-                          'assets/images/wonderla_logo.webp',
-                          height: compactHome ? 40 : 48,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => Text(
-                            'WONDERLA',
-                            style: _displayText(
-                              color: wonderlaNavy,
-                              fontSize: 20,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        if (parkShortName.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: wonderlaBorder),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: wonderlaSuccess,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  parkShortName,
-                                  style: _uiText(
-                                    color: wonderlaNavy,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+              final content = Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad,
+                      16,
+                      horizontalPad,
+                      14,
                     ),
-                    _liveHighlightsStrip(cfg),
-                    const SizedBox(height: 12),
-                    Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          width: 4,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: wonderlaGold,
-                            borderRadius: BorderRadius.circular(4),
+                        Text(
+                          'Explore Wonderla',
+                          style: _displayText(
+                            color: _navy,
+                            fontSize: compactHome ? 25 : 29,
+                            letterSpacing: -0.5,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Explore Wonderla',
-                            style: _displayText(
-                              color: _navy,
-                              fontSize: compactHome ? 20 : 23,
-                              letterSpacing: -.3,
+                        _liveHighlightsStrip(cfg),
+                        const SizedBox(height: 14),
+                        if (expandToFill) Expanded(child: grid) else grid,
+                        const SizedBox(height: 14),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Have a Wonder-ful day!',
+                                style: _uiText(
+                                  color: wonderlaMuted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 10),
+                            WonderlaAiFab(
+                              compact: compactHome,
+                              onTap: () => _openAiAssistant(cfg),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    if (expandToFill) Expanded(child: grid) else grid,
-                  ],
+                  ),
                 ),
               );
 
@@ -841,20 +804,24 @@ class _VisitorHomeState extends State<VisitorHome> {
                     );
                     return Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: wonderlaBorder),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFDCE9FF), Color(0xFFEDF4FF)],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: const Color(0xFFC5DBFF)),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x10102454),
-                            blurRadius: 12,
-                            offset: Offset(0, 4),
+                            color: Color(0x12102454),
+                            blurRadius: 14,
+                            offset: Offset(0, 5),
                           ),
                         ],
                       ),
                       child: Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(24),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           onTap: () {
@@ -865,8 +832,8 @@ class _VisitorHomeState extends State<VisitorHome> {
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                              horizontal: 14,
+                              vertical: 12,
                             ),
                             child: Row(
                               children: [
@@ -874,11 +841,15 @@ class _VisitorHomeState extends State<VisitorHome> {
                                   width: 50,
                                   height: 50,
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: wonderlaBorder,
-                                      width: 1.2,
-                                    ),
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(15),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x10102454),
+                                        blurRadius: 6,
+                                        offset: Offset(0, 2),
+                                      ),
+                                    ],
                                   ),
                                   clipBehavior: Clip.antiAlias,
                                   child: activityImageUrl.isNotEmpty
@@ -897,25 +868,25 @@ class _VisitorHomeState extends State<VisitorHome> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Wrap(
-                                        spacing: 6,
+                                        spacing: 7,
                                         runSpacing: 3,
                                         crossAxisAlignment:
                                             WrapCrossAlignment.center,
                                         children: [
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2,
+                                              horizontal: 8,
+                                              vertical: 2.5,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: wonderlaGold,
+                                              color: wonderlaNavy,
                                               borderRadius:
-                                                  BorderRadius.circular(7),
+                                                  BorderRadius.circular(999),
                                             ),
                                             child: const Text(
                                               'UP NEXT',
                                               style: TextStyle(
-                                                color: wonderlaNavy,
+                                                color: wonderlaGold,
                                                 fontSize: 9.5,
                                                 fontWeight: FontWeight.w900,
                                                 letterSpacing: 0.5,
@@ -926,37 +897,29 @@ class _VisitorHomeState extends State<VisitorHome> {
                                             '${nextActivity.timeLabel} · ${nextActivity.countdownLabel}',
                                             style: const TextStyle(
                                               color: wonderlaCobalt,
-                                              fontSize: 11.5,
+                                              fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
                                         ],
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: 4),
                                       Text(
                                         nextActivity.title,
                                         style: _displayText(
                                           color: wonderlaNavy,
-                                          fontSize: 16,
+                                          fontSize: 17,
                                           letterSpacing: -0.2,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  width: 30,
-                                  height: 30,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFEEF4FF),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    color: wonderlaCobalt,
-                                    size: 17,
-                                  ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: wonderlaNavy,
+                                  size: 22,
                                 ),
                               ],
                             ),
@@ -977,8 +940,8 @@ class _VisitorHomeState extends State<VisitorHome> {
                         icon: Icons.bolt_rounded,
                         iconColor: wonderlaSuccess,
                         textColor: wonderlaNavy,
-                        backgroundColor: const Color(0xFFECFDF5),
-                        borderColor: const Color(0xFFA7F3D0),
+                        backgroundColor: Colors.white.withValues(alpha: .92),
+                        borderColor: wonderlaBorder,
                         label:
                             'Shortest wait: ${shortestWait.title} · ${shortestWait.minutes}m',
                         onTap: () {
@@ -993,8 +956,8 @@ class _VisitorHomeState extends State<VisitorHome> {
                         icon: Icons.favorite_rounded,
                         iconColor: wonderlaFlagRed,
                         textColor: wonderlaNavy,
-                        backgroundColor: const Color(0xFFFFF1F2),
-                        borderColor: const Color(0xFFFECDD3),
+                        backgroundColor: Colors.white.withValues(alpha: .92),
+                        borderColor: wonderlaBorder,
                         label: 'My Day · $savedCount saved',
                         onTap: () => _openParkMap(cfg),
                       ),
@@ -1304,209 +1267,6 @@ class _PressableCardState extends State<_PressableCard> {
   );
 }
 
-class _SpotlightTile extends StatelessWidget {
-  const _SpotlightTile({
-    required this.title,
-    required this.titleCase,
-    required this.badge,
-    required this.subtitle,
-    required this.icon,
-    required this.imageUrl,
-    required this.gradient,
-    required this.compact,
-    required this.delay,
-    required this.onTap,
-    this.expandToFill = false,
-  });
-
-  final String title;
-  final bool titleCase;
-  final String badge;
-  final String subtitle;
-  final IconData icon;
-  final String imageUrl;
-  final List<Color> gradient;
-  final bool compact;
-  final int delay;
-  final VoidCallback? onTap;
-  final bool expandToFill;
-
-  String _titleCase(String value) => value
-      .split(' ')
-      .map(
-        (word) => word == '&' || word.isEmpty
-            ? word
-            : '${word[0]}${word.substring(1).toLowerCase()}',
-      )
-      .join(' ');
-
-  Widget _fallbackArt() => Stack(
-    fit: StackFit.expand,
-    children: [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: gradient,
-          ),
-        ),
-      ),
-      Positioned(
-        right: -14,
-        top: -12,
-        child: Icon(
-          icon,
-          size: 92,
-          color: Colors.white.withValues(alpha: .12),
-        ),
-      ),
-    ],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final displayTitle = titleCase ? _titleCase(title) : title;
-    return _PressableCard(
-      child: Container(
-        constraints: expandToFill
-            ? null
-            : BoxConstraints(minHeight: compact ? 126 : 142),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x220A1B42),
-                blurRadius: 16,
-                offset: Offset(0, 7),
-              ),
-            ],
-          ),
-          child: Material(
-            color: gradient.first,
-            borderRadius: BorderRadius.circular(22),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Stack(
-                children: [
-                  Positioned.fill(child: _fallbackArt()),
-                  if (imageUrl.isNotEmpty)
-                    Positioned.fill(
-                      child: Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _fallbackArt(),
-                      ),
-                    ),
-                  const Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: [0.0, 0.45, 1.0],
-                          colors: [
-                            Color(0x1E071534),
-                            Color(0x52071534),
-                            Color(0xE6071534),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.all(compact ? 12 : 14),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .20),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: .28),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(icon, color: wonderlaGold, size: 13),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    badge,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              width: 26,
-                              height: 26,
-                              decoration: const BoxDecoration(
-                                color: wonderlaGold,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: wonderlaNavy,
-                                size: 15,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              displayTitle,
-                              style: _displayText(
-                                color: Colors.white,
-                                fontSize: compact ? 16.5 : 19,
-                                height: 1.1,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            if (subtitle.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                subtitle,
-                                style: _uiText(
-                                  color: Colors.white.withValues(alpha: .86),
-                                  fontSize: compact ? 11 : 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-  }
-}
-
 class ShortcutCard extends StatelessWidget {
   const ShortcutCard({
     super.key,
@@ -1517,14 +1277,15 @@ class ShortcutCard extends StatelessWidget {
     required this.delay,
     required this.compact,
     required this.onTap,
+    this.subtitle = '',
     this.accentGradient = const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
     this.accentIconColor = wonderlaCobalt,
     this.horizontal = false,
-    this.expandMedia = false,
   });
 
   final String title;
   final bool titleCase;
+  final String subtitle;
   final String imageUrl;
   final IconData icon;
   final int delay;
@@ -1533,7 +1294,6 @@ class ShortcutCard extends StatelessWidget {
   final List<Color> accentGradient;
   final Color accentIconColor;
   final bool horizontal;
-  final bool expandMedia;
 
   String _titleCase(String value) => value
       .split(' ')
@@ -1544,144 +1304,160 @@ class ShortcutCard extends StatelessWidget {
       )
       .join(' ');
 
-  Widget _visualFallback({double iconSize = 26}) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: accentGradient,
-      ),
-    ),
-    child: Center(
-      child: Container(
-        width: iconSize + 18,
-        height: iconSize + 18,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .82),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: accentIconColor.withValues(alpha: .16),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
+  Widget _iconBadge({required double size, required double iconSize}) {
+    Widget fallback() => DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: accentGradient,
         ),
-        child: Icon(icon, color: accentIconColor, size: iconSize),
       ),
-    ),
-  );
-
-  Widget _mediaBox({required double iconSize}) {
-    if (imageUrl.isEmpty) return _visualFallback(iconSize: iconSize);
-    return Image.network(
-      imageUrl,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _visualFallback(iconSize: iconSize),
+      child: Center(child: Icon(icon, color: accentIconColor, size: iconSize)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox.square(
+        dimension: size,
+        child: imageUrl.isEmpty
+            ? fallback()
+            : Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback(),
+              ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final displayTitle = titleCase ? _titleCase(title) : title;
+    final radius = horizontal ? 20.0 : 24.0;
     return _PressableCard(
       child: Container(
         decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: wonderlaBorder),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x14102454),
-                blurRadius: 14,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: horizontal
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
-                      ),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox(
-                              width: 40,
-                              height: 40,
-                              child: _mediaBox(iconSize: 20),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              displayTitle,
-                              style: _uiText(
-                                color: _navy,
-                                fontSize: compact ? 12.5 : 13.5,
-                                height: 1.15,
-                                letterSpacing: -0.1,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: wonderlaMuted,
-                            size: compact ? 18 : 20,
-                          ),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+          color: Colors.white.withValues(alpha: .94),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: Colors.white.withValues(alpha: .9)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x10102454),
+              blurRadius: 16,
+              offset: Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: horizontal
+                ? Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 13 : 16,
+                      vertical: compact ? 11 : 13,
+                    ),
+                    child: Row(
                       children: [
-                        if (expandMedia)
-                          Expanded(
-                            flex: 62,
-                            child: _mediaBox(iconSize: compact ? 24 : 28),
-                          )
-                        else
-                          SizedBox(
-                            height: compact ? 62 : 74,
-                            child: _mediaBox(iconSize: compact ? 24 : 28),
-                          ),
+                        _iconBadge(size: 42, iconSize: 20),
+                        const SizedBox(width: 13),
                         Expanded(
-                          flex: expandMedia ? 38 : 1,
-                          child: Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 6 : 10,
-                                vertical: compact ? 6 : 8,
-                              ),
-                              child: Text(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
                                 displayTitle,
-                                textAlign: TextAlign.center,
-                                style: _uiText(
+                                style: _displayText(
                                   color: _navy,
-                                  fontSize: compact ? 12 : 13.5,
-                                  height: 1.16,
-                                  letterSpacing: -0.1,
-                                  fontWeight: FontWeight.w900,
+                                  fontSize: compact ? 14.5 : 15.5,
+                                  height: 1.15,
+                                  letterSpacing: -0.15,
                                 ),
                               ),
-                            ),
+                              if (subtitle.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle,
+                                  style: _uiText(
+                                    color: wonderlaMuted,
+                                    fontSize: compact ? 12 : 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: wonderlaNavy,
+                          size: 20,
                         ),
                       ],
                     ),
-            ),
+                  )
+                : Padding(
+                    padding: EdgeInsets.all(compact ? 12 : 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _iconBadge(
+                              size: compact ? 42 : 46,
+                              iconSize: compact ? 21 : 23,
+                            ),
+                            const Spacer(),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6),
+                              child: Icon(
+                                Icons.chevron_right_rounded,
+                                color: wonderlaNavy,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              displayTitle,
+                              style: _displayText(
+                                color: _navy,
+                                fontSize: compact ? 15.5 : 17,
+                                height: 1.15,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            if (subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                style: _uiText(
+                                  color: wonderlaMuted,
+                                  fontSize: compact ? 12 : 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
           ),
         ),
-      );
+      ),
+    );
   }
 }
