@@ -514,6 +514,8 @@ class _UsersManagerState extends State<_UsersManager> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _role,
+              isExpanded: true,
+              itemHeight: null,
               decoration: const InputDecoration(
                 labelText: 'Role',
                 prefixIcon: Icon(Icons.badge_outlined),
@@ -532,6 +534,8 @@ class _UsersManagerState extends State<_UsersManager> {
                 padding: const EdgeInsets.only(top: 12),
                 child: DropdownButtonFormField<String>(
                   initialValue: _park,
+                  isExpanded: true,
+                  itemHeight: null,
                   decoration: const InputDecoration(
                     labelText: 'Assigned park',
                     prefixIcon: Icon(Icons.park_outlined),
@@ -540,7 +544,7 @@ class _UsersManagerState extends State<_UsersManager> {
                     for (final p in widget.parks)
                       DropdownMenuItem(
                         value: p['slug'] as String,
-                        child: Text(p['name'] as String),
+                        child: Text(p['name'] as String, softWrap: true),
                       ),
                   ],
                   onChanged: (v) => setState(() => _park = v),

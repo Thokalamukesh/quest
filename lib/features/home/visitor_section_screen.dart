@@ -169,7 +169,13 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
         toolbarHeight: 68,
         title: Text(
           widget.title,
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+          softWrap: true,
+          overflow: TextOverflow.visible,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w900,
+            height: 1.15,
+          ),
         ),
         leading: IconButton(
           onPressed: () => Navigator.pop(context),

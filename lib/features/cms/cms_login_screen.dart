@@ -297,8 +297,6 @@ class _LoginPageState extends State<_LoginPage> {
                                             Expanded(
                                               child: Text(
                                                 'Server: $_serverSummary',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
                                                   color: _ink,
                                                   fontSize: 12.5,

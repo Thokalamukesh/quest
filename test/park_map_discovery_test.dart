@@ -542,4 +542,63 @@ void main() {
       expect(wavePool.position, isNull);
     },
   );
+
+  testWidgets(
+    'Lengthy titles on Visitor AppBar and Map Pins wrap cleanly without ellipsis dots or overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final config = _sampleParkConfig();
+      ((config['parkMap'] as Map)['places'] as List).add({
+        'name': 'Wonderla Grand Family Adventure Roller Coaster & Plaza',
+        'category': 'Ride',
+        'x': 50,
+        'y': 50,
+        'lat': 12.8330,
+        'lng': 77.4015,
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VisitorSectionScreen(
+            title: 'RIDES & WATER ACTIVITIES',
+            config: config,
+            api: CmsApi(baseUrl: 'http://localhost:3000'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final appBarTitle = tester.widget<Text>(
+        find.text('RIDES & WATER ACTIVITIES'),
+      );
+      expect(appBarTitle.overflow, isNot(TextOverflow.ellipsis));
+      expect(appBarTitle.softWrap, isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConfiguredParkMapScreen(
+            config: config,
+            baseUrl: 'http://localhost:3000',
+            api: CmsApi(baseUrl: 'http://localhost:3000'),
+            initialFocusPlaceName:
+                'Wonderla Grand Family Adventure Roller Coaster & Plaza',
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final longPinTexts = tester.widgetList<Text>(
+        find.text('Wonderla Grand Family Adventure Roller Coaster & Plaza'),
+      );
+      expect(longPinTexts, isNotEmpty);
+      for (final text in longPinTexts) {
+        expect(text.overflow, isNot(TextOverflow.ellipsis));
+        expect(text.maxLines, isNull);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

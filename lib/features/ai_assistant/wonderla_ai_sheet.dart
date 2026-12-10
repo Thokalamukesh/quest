@@ -572,8 +572,6 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                       Flexible(
                         child: Text(
                           'Ask Chiku',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: wonderlaWhite,
                             fontWeight: FontWeight.w900,
@@ -593,8 +591,6 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                   const SizedBox(height: 2),
                   Text(
                     '$_parkName · Live Park Guide',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: wonderlaWhite.withValues(alpha: 0.86),
                       fontSize: 12,
@@ -899,8 +895,6 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                                     Flexible(
                                       child: Text(
                                         t.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: t.done
                                               ? wonderlaSuccess
@@ -937,8 +931,6 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                             Flexible(
                               child: Text(
                                 'Chiku is checking live park info…',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: wonderlaMuted,
                                   fontSize: 13,
@@ -1250,33 +1242,35 @@ class _AiPlaceCard extends StatelessWidget {
                     ),
                     Positioned(
                       left: 8,
+                      right: 8,
                       top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isPositiveBadge
-                              ? const Color(0xEBECF9F2)
-                              : const Color(0xEB0F2357),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: isPositiveBadge
-                                ? const Color(0xFFBBE7CF)
-                                : wonderlaGold.withValues(alpha: 0.6),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3.5,
                           ),
-                        ),
-                        child: Text(
-                          badgeText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          decoration: BoxDecoration(
                             color: isPositiveBadge
-                                ? wonderlaSuccess
-                                : wonderlaGold,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                                ? const Color(0xEBECF9F2)
+                                : const Color(0xEB0F2357),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isPositiveBadge
+                                  ? const Color(0xFFBBE7CF)
+                                  : wonderlaGold.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: TextStyle(
+                              color: isPositiveBadge
+                                  ? wonderlaSuccess
+                                  : wonderlaGold,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),

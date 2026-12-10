@@ -181,8 +181,6 @@ class _ImagePickerFieldState extends State<_ImagePickerField> {
                       hasImage
                           ? widget.value.trim()
                           : 'PNG, JPG, WebP or GIF · max 5 MB',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: wonderlaMuted,
                         fontSize: 11.5,

@@ -450,12 +450,13 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     Flexible(
                       child: Text(
                         _config!['name']?.toString() ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
+                        overflow: TextOverflow.visible,
                         style: const TextStyle(
                           color: _ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
+                          height: 1.15,
                         ),
                       ),
                     ),
@@ -791,8 +792,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                               children: [
                                 Text(
                                   _config!['name']?.toString() ?? 'Park',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: _ink,
                                     fontWeight: FontWeight.w800,
@@ -803,8 +802,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                                     .isNotEmpty)
                                   Text(
                                     _config!['location'].toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: wonderlaMuted,
                                       fontSize: 11.5,
@@ -892,8 +889,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                           children: [
                             Text(
                               '${widget.user['username']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: _ink,
                                 fontWeight: FontWeight.w700,
@@ -936,6 +931,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         ? _selectedSlug
         : null,
     isExpanded: true,
+    itemHeight: null,
     decoration: InputDecoration(
       labelText: 'Active park',
       filled: true,
@@ -968,7 +964,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               Expanded(
                 child: Text(
                   p['name'] as String,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
@@ -1016,8 +1012,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   Expanded(
                     child: Text(
                       title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: selected
@@ -1724,8 +1718,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     const SizedBox(height: 4),
                     Text(
                       '${cfg['location'] ?? 'Location not set'} · /qr-code/${_selectedSlug ?? ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: wonderlaWhite.withValues(alpha: 0.84),
                         fontSize: 13,
@@ -1920,8 +1912,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                           const SizedBox(height: 4),
                           Text(
                             section,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: _ink,
                               fontSize: 13,
@@ -1931,8 +1921,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                           const SizedBox(height: 2),
                           Text(
                             sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: wonderlaMuted,
                               fontSize: 11.5,
@@ -2388,8 +2376,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     const SizedBox(height: 4),
                     Text(
                       '${p['location'] ?? 'Location not set'} · /qr-code/$slug',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: wonderlaMuted,
                         fontSize: 13,
@@ -2602,8 +2588,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       children: [
                         Text(
                           _itemTitle(item),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: _ink,
                             fontWeight: FontWeight.w800,
@@ -2614,8 +2598,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                           const SizedBox(height: 3),
                           Text(
                             subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: wonderlaMuted,
                               fontSize: 13,
@@ -3191,8 +3173,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       place['name']?.toString().isNotEmpty == true
                           ? place['name'].toString()
                           : 'Untitled place',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: _ink,
                         fontWeight: FontWeight.w800,

@@ -1151,6 +1151,18 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     );
   }
 
+  double _markerHeightFor(
+    ParkDiscoveryItem item, {
+    required bool selected,
+    required bool showLabel,
+  }) {
+    final pinHeight = selected ? 64.0 : 56.0;
+    if (!showLabel && !selected) return pinHeight;
+    final nameLength = item.name.trim().length;
+    final estimatedLines = (nameLength / 13).ceil().clamp(1, 10);
+    return pinHeight + (estimatedLines * 16.0) + 18.0;
+  }
+
   Widget _liveMap(List<ParkDiscoveryItem> visibleItems) {
     final initialCenter = _center;
     if (initialCenter == null) return _noCoordinates();
@@ -1213,8 +1225,12 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
             for (final item in mappedItems)
               Marker(
                 point: item.position!,
-                width: 118,
-                height: (showLabels || item.id == _selected?.id) ? 76 : 56,
+                width: 154,
+                height: _markerHeightFor(
+                  item,
+                  selected: item.id == _selected?.id,
+                  showLabel: showLabels,
+                ),
                 alignment: Alignment.topCenter,
                 child: WonderlaMapPin(
                   item: item,
@@ -1228,8 +1244,12 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                 !mappedItems.any((i) => i.id == _selected!.id))
               Marker(
                 point: _selected!.position!,
-                width: 118,
-                height: 76,
+                width: 154,
+                height: _markerHeightFor(
+                  _selected!,
+                  selected: true,
+                  showLabel: true,
+                ),
                 alignment: Alignment.topCenter,
                 child: WonderlaMapPin(
                   item: _selected!,
@@ -1339,97 +1359,138 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     final showSortBar =
         _route == null &&
         (_catalog.hasAnyWaitTimes || _visitorPosition != null);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!isWide)
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 9, bottom: 4),
-              width: 38,
-              height: 4.5,
-              decoration: BoxDecoration(
-                color: wonderlaBorder,
-                borderRadius: BorderRadius.circular(10),
-              ),
+    final headerWidgets = <Widget>[
+      if (!isWide)
+        Center(
+          child: Container(
+            margin: const EdgeInsets.only(top: 9, bottom: 4),
+            width: 38,
+            height: 4.5,
+            decoration: BoxDecoration(
+              color: wonderlaBorder,
+              borderRadius: BorderRadius.circular(10),
             ),
           ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, isWide ? 14 : 6, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      query.isEmpty ? 'Explore this park' : 'Search results',
-                      style: const TextStyle(
-                        color: _mapInk,
-                        fontSize: 17.5,
-                        fontWeight: FontWeight.w800,
-                      ),
+        ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, isWide ? 14 : 6, 12, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    query.isEmpty ? 'Explore this park' : 'Search results',
+                    style: const TextStyle(
+                      color: _mapInk,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${visibleItems.length} ${visibleItems.length == 1 ? 'place' : 'places'} available',
-                      style: const TextStyle(
-                        color: wonderlaMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.baseUrl.isNotEmpty)
-                IconButton(
-                  tooltip: 'Refresh live wait times',
-                  constraints: const BoxConstraints.tightFor(
-                    width: 34,
-                    height: 34,
                   ),
-                  padding: EdgeInsets.zero,
-                  onPressed: _refreshing ? null : _refreshParkConfig,
-                  icon: _refreshing
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: wonderlaCobalt,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.refresh_rounded,
-                          size: 19,
+                  const SizedBox(height: 2),
+                  Text(
+                    '${visibleItems.length} ${visibleItems.length == 1 ? 'place' : 'places'} available',
+                    style: const TextStyle(
+                      color: wonderlaMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.baseUrl.isNotEmpty)
+              IconButton(
+                tooltip: 'Refresh live wait times',
+                constraints: const BoxConstraints.tightFor(
+                  width: 34,
+                  height: 34,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: _refreshing ? null : _refreshParkConfig,
+                icon: _refreshing
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
                           color: wonderlaCobalt,
                         ),
-                ),
-              const SizedBox(width: 4),
-              _locationStatus(),
+                      )
+                    : const Icon(
+                        Icons.refresh_rounded,
+                        size: 19,
+                        color: wonderlaCobalt,
+                      ),
+              ),
+            const SizedBox(width: 4),
+            _locationStatus(),
+          ],
+        ),
+      ),
+      if (showSortBar)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _sortChip('Featured', _ParkSortMode.featured),
+              if (_catalog.hasAnyWaitTimes)
+                _sortChip('Shortest wait', _ParkSortMode.shortestWait),
+              if (_visitorPosition != null)
+                _sortChip('Nearest', _ParkSortMode.nearest),
             ],
           ),
         ),
-        if (showSortBar)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _sortChip('Featured', _ParkSortMode.featured),
-                if (_catalog.hasAnyWaitTimes)
-                  _sortChip('Shortest wait', _ParkSortMode.shortestWait),
-                if (_visitorPosition != null)
-                  _sortChip('Nearest', _ParkSortMode.nearest),
-              ],
+      if (_selected != null && _activeDirectionsItem == null && _route == null)
+        _selectedBanner(_selected!),
+    ];
+
+    final showingDirections = _activeDirectionsItem != null || _route != null;
+    if (!isWide) {
+      return CustomScrollView(
+        controller: scrollController,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: headerWidgets,
             ),
           ),
-        if (_selected != null && _activeDirectionsItem == null && _route == null)
-          _selectedBanner(_selected!),
+          if (showingDirections)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
+              sliver: SliverList.list(
+                children: _directionsChildren(
+                  item: _activeDirectionsItem ?? _selected,
+                  route: _route,
+                ),
+              ),
+            )
+          else if (visibleItems.isEmpty)
+            SliverToBoxAdapter(child: _emptyFilterState(query))
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
+              sliver: SliverList.separated(
+                itemCount: visibleItems.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) =>
+                    _discoveryPlaceCard(visibleItems[index]),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...headerWidgets,
         Expanded(
-          child: (_activeDirectionsItem != null || _route != null)
+          child: showingDirections
               ? _directionsPanel(
                   item: _activeDirectionsItem ?? _selected,
                   route: _route,
@@ -1881,15 +1942,23 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     WalkingRoute? route,
     ScrollController? scrollController,
   }) {
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
+      children: _directionsChildren(item: item, route: route),
+    );
+  }
+
+  List<Widget> _directionsChildren({
+    ParkDiscoveryItem? item,
+    WalkingRoute? route,
+  }) {
     final externalUrl = item == null ? null : _effectiveDirectionsUrl(item);
     final cmsNote = item?.directionsNote?.trim() ?? '';
     final distance = route == null ? null : _formatDistance(route.distanceMeters);
     final minutes = route == null ? null : (route.durationSeconds / 60).ceil();
 
-    return ListView(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 20),
-      children: [
+    return [
         Container(
           padding: const EdgeInsets.all(14),
           margin: const EdgeInsets.only(bottom: 10),
@@ -2167,8 +2236,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
               style: TextStyle(color: wonderlaMuted, fontSize: 12.5, height: 1.4),
             ),
           ),
-      ],
-    );
+    ];
   }
 
   String _formatDistance(double meters) => meters >= 1000

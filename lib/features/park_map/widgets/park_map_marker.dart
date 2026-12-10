@@ -173,7 +173,7 @@ class WonderlaMapPin extends StatelessWidget {
             if (showLabel || selected) ...[
               const SizedBox(height: 2),
               Container(
-                constraints: const BoxConstraints(maxWidth: 112),
+                constraints: const BoxConstraints(maxWidth: 148),
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: selected ? wonderlaNavy : Colors.white.withValues(alpha: .96),
@@ -194,8 +194,6 @@ class WonderlaMapPin extends StatelessWidget {
                 ),
                 child: Text(
                   item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: selected ? Colors.white : wonderlaNavy,

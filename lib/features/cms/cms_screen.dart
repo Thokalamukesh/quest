@@ -261,7 +261,7 @@ class _CmsPillBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(16),
       border: Border.all(
         color: borderColor ?? foreground.withValues(alpha: 0.16),
       ),
@@ -276,13 +276,12 @@ class _CmsPillBadge extends StatelessWidget {
         Flexible(
           child: Text(
             label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: foreground,
-              height: 1.1,
+              height: 1.15,
             ),
           ),
         ),
