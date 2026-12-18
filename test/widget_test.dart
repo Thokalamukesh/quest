@@ -40,7 +40,19 @@ void main() {
     );
     expect(find.text('Wonderla Demo'), findsOneWidget);
     expect(find.text('Explore the Park'), findsOneWidget);
-    expect(find.text('Open Live Park Map'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wonderla-home-map-card')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('wonderla-info-row-rideGuidelines')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('wonderla-info-row-safetyHygiene')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('wonderla-info-row-maintenanceLog')),
+      findsOneWidget,
+    );
     expect(find.text('SELECT YOUR WONDER PARK'), findsNothing);
     expect(find.text('Switch Park'), findsNothing);
     expect(find.text('Admin CMS'), findsNothing);
@@ -55,7 +67,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('wonderla-open-map-btn')));
+    await tester.tap(find.byKey(const ValueKey('wonderla-home-map-card')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Demo Ride'), findsOneWidget);

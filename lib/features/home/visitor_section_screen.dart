@@ -744,168 +744,241 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
           ),
         )
       else
-        for (final outlet in filteredOutlets)
-          Card(
-            color: wonderlaWhite,
-            margin: const EdgeInsets.only(bottom: 10),
-            clipBehavior: Clip.antiAlias,
-            elevation: 1,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: const BorderSide(color: wonderlaBlueBorder),
-            ),
-            child: InkWell(
-              onTap: () => _diningDetail(outlet),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: SizedBox(
-                        width: 96,
-                        height: 104,
-                        child: outlet['img']?.toString().isNotEmpty == true
-                            ? Image.network(
-                                _url(outlet['img']?.toString()),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    _diningImageFallback(),
-                              )
-                            : _diningImageFallback(),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if ((outlet['cuisine']?.toString() ?? '').isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: wonderlaGold,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                outlet['cuisine'].toString(),
-                                style: const TextStyle(
-                                  color: wonderlaCobalt,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                          const SizedBox(height: 7),
-                          Text(
-                            outlet['name']?.toString() ?? 'Dining',
-                            style: const TextStyle(
-                              color: _navy,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 17,
-                              height: 1.15,
-                            ),
-                          ),
-                          if ((outlet['description']?.toString().trim() ?? '')
-                              .isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              outlet['description'].toString().trim(),
-                              style: const TextStyle(
-                                color: wonderlaMuted,
-                                fontWeight: FontWeight.w700,
-                                height: 1.35,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              const Text(
-                                'VIEW MENU',
-                                style: TextStyle(
-                                  color: wonderlaCobalt,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: .5,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: wonderlaCobalt,
-                                size: 15,
-                              ),
-                              const Spacer(),
-                              InkWell(
-                                onTap: () => _openParkMap(
-                                  focusPlaceName: outlet['name']?.toString(),
-                                  autoStartDirections: true,
-                                  focusPlace: outlet,
-                                  directionsUrl:
-                                      outlet['directionsUrl']?.toString(),
-                                  directionsNote:
-                                      outlet['directions']?.toString(),
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.directions_rounded,
-                                        size: 14,
-                                        color: wonderlaCobalt,
-                                      ),
-                                      SizedBox(width: 3),
-                                      Text(
-                                        'Map',
-                                        style: TextStyle(
-                                          color: wonderlaCobalt,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        for (final outlet in filteredOutlets) _simpleDiningCard(outlet),
     ];
   }
 
-  Widget _diningImageFallback() => Container(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [wonderlaYellowTint, wonderlaGold],
+  Widget _simpleDiningCard(Map<String, dynamic> outlet) {
+    final name = outlet['name']?.toString().trim() ?? 'Dining';
+    final cuisine = outlet['cuisine']?.toString().trim() ?? '';
+    final description = outlet['description']?.toString().trim() ?? '';
+    final imgUrl = outlet['img']?.toString().trim() ?? '';
+    final dishCount = (outlet['items'] as List?)?.length ?? 0;
+    final pureVeg = _isPureVegOutlet(outlet);
+
+    return Card(
+      color: wonderlaWhite,
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      elevation: 0.8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: wonderlaBlueBorder),
       ),
-    ),
-    alignment: Alignment.center,
-    child: const Icon(
-      Icons.restaurant_rounded,
-      color: wonderlaCobalt,
-      size: 32,
-    ),
-  );
+      child: InkWell(
+        onTap: () => _diningDetail(outlet),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (imgUrl.isNotEmpty)
+              Stack(
+                children: [
+                  SizedBox(
+                    height: 132,
+                    width: double.infinity,
+                    child: Image.network(
+                      _url(imgUrl),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  if (cuisine.isNotEmpty)
+                    Positioned(
+                      left: 12,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: wonderlaGold,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          cuisine,
+                          style: const TextStyle(
+                            color: wonderlaNavy,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (imgUrl.isEmpty) ...[
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: wonderlaYellowTint,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: wonderlaGold),
+                          ),
+                          child: const Icon(
+                            Icons.restaurant_rounded,
+                            color: wonderlaCobalt,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    color: _navy,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 16.5,
+                                    height: 1.15,
+                                  ),
+                                ),
+                                if (pureVeg)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFECF9F2),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: wonderlaSuccess.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Veg',
+                                      style: TextStyle(
+                                        color: wonderlaSuccess,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (cuisine.isNotEmpty || dishCount > 0) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  if (cuisine.isNotEmpty) cuisine,
+                                  if (dishCount > 0)
+                                    '$dishCount ${dishCount == 1 ? 'dish' : 'dishes'}',
+                                ].join(' · '),
+                                style: const TextStyle(
+                                  color: wonderlaCobalt,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        color: wonderlaMuted,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, color: wonderlaBorder),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () => _diningDetail(outlet),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: wonderlaBlueTint,
+                            foregroundColor: wonderlaCobalt,
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'View Menu',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => _openParkMap(
+                          focusPlaceName: name,
+                          autoStartDirections: true,
+                          focusPlace: outlet,
+                          directionsUrl: outlet['directionsUrl']?.toString(),
+                          directionsNote: outlet['directions']?.toString(),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: wonderlaNavy,
+                          side: const BorderSide(color: wonderlaBlueBorder),
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.directions_rounded,
+                          size: 16,
+                          color: wonderlaCobalt,
+                        ),
+                        label: const Text(
+                          'Map',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _diningDetail(Map<String, dynamic> outlet) =>
       showWonderlaDiningMenuSheet(
@@ -1250,11 +1323,11 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     return [
       if (items.isEmpty) _empty('Safety & hygiene'),
       for (final item in items)
-        _mediaCard(
-          item,
-          fallbackIcon: Icons.shield_outlined,
-          tint: wonderlaBlueTint,
-          iconColor: wonderlaCobalt,
+        _textCard(
+          item['title']?.toString() ?? '',
+          item['description']?.toString() ?? '',
+          icon: Icons.shield_outlined,
+          imagePath: item['img']?.toString(),
         ),
     ];
   }
@@ -1492,6 +1565,7 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     String description, {
     required IconData icon,
     String? trailing,
+    String? imagePath,
   }) => Card(
     color: wonderlaWhite,
     margin: const EdgeInsets.only(bottom: 10),
@@ -1500,18 +1574,16 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
       side: const BorderSide(color: wonderlaBlueBorder),
     ),
     child: Padding(
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: wonderlaBlueTint,
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Icon(icon, color: wonderlaCobalt, size: 26),
+          _thumb(
+            imagePath,
+            size: 54,
+            fallbackIcon: icon,
+            tint: wonderlaBlueTint,
+            iconColor: wonderlaCobalt,
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -1579,7 +1651,11 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     Widget fallback() => Container(
       color: tint,
       alignment: Alignment.center,
-      child: Icon(fallbackIcon, color: iconColor, size: size * 0.34),
+      child: Icon(
+        fallbackIcon,
+        color: iconColor,
+        size: (size * 0.44).clamp(22.0, 34.0),
+      ),
     );
     return Container(
       width: size,

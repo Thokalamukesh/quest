@@ -532,6 +532,9 @@ class _VisitorHomeState extends State<VisitorHome> {
 
   String? _shortcutBadge(String keyName, Map<String, dynamic> config) {
     switch (keyName) {
+      case 'parkMap':
+        final n = ((config['parkMap'] as Map?)?['places'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
       case 'rides':
         final n = (config['rides'] as List?)?.length ?? 0;
         return n > 0 ? '$n' : null;
@@ -564,6 +567,16 @@ class _VisitorHomeState extends State<VisitorHome> {
     Color watermarkColor,
   })
   _colorfulTileTheme(String keyName) => switch (keyName) {
+    'parkMap' => (
+      gradient: const [wonderlaDeepNavy, wonderlaCobalt],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFE0E7FF),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaCobalt,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaCobalt,
+      watermarkColor: Color(0x20FFFFFF),
+    ),
     'rides' => (
       gradient: const [wonderlaCobalt, Color(0xFF2339A8)],
       titleColor: wonderlaWhite,
@@ -639,32 +652,32 @@ class _VisitorHomeState extends State<VisitorHome> {
   ({Color bg, Color border, Color stripe, Color iconBg, Color iconFg})
   _infoRowStyle(String keyName) => switch (keyName) {
     'rideGuidelines' => (
-      bg: wonderlaBlueTint,
+      bg: wonderlaWhite,
       border: wonderlaBlueBorder,
       stripe: wonderlaCobalt,
-      iconBg: wonderlaCobalt,
-      iconFg: wonderlaGold,
-    ),
-    'safetyHygiene' => (
-      bg: wonderlaYellowTint,
-      border: wonderlaGold,
-      stripe: wonderlaNavy,
-      iconBg: wonderlaNavy,
-      iconFg: wonderlaGold,
-    ),
-    'maintenanceLog' => (
-      bg: wonderlaBlueTint,
-      border: wonderlaBlueBorder,
-      stripe: wonderlaNavy,
-      iconBg: wonderlaGold,
+      iconBg: wonderlaBlueTint,
       iconFg: wonderlaCobalt,
     ),
-    _ => (
-      bg: wonderlaBlueTint,
+    'safetyHygiene' => (
+      bg: wonderlaWhite,
       border: wonderlaBlueBorder,
       stripe: wonderlaCobalt,
-      iconBg: wonderlaCobalt,
-      iconFg: wonderlaWhite,
+      iconBg: wonderlaBlueTint,
+      iconFg: wonderlaCobalt,
+    ),
+    'maintenanceLog' => (
+      bg: wonderlaWhite,
+      border: wonderlaBlueBorder,
+      stripe: wonderlaCobalt,
+      iconBg: wonderlaYellowTint,
+      iconFg: wonderlaNavy,
+    ),
+    _ => (
+      bg: wonderlaWhite,
+      border: wonderlaBlueBorder,
+      stripe: wonderlaCobalt,
+      iconBg: wonderlaBlueTint,
+      iconFg: wonderlaCobalt,
     ),
   };
 
@@ -695,21 +708,23 @@ class _VisitorHomeState extends State<VisitorHome> {
     final isCompact = width < 390;
 
     final configured = _configuredShortcuts(cfg);
-    final nonMapShortcuts = configured
-        .where((s) => s.keyName != 'parkMap')
-        .toList();
-    final primaryKeys = const ['rides', 'diningMenu', 'events', 'wavePool'];
+    // Keep the 4 primary explore destinations (Park Map, Rides, Events, Dining & Menu)
+    // as clean 2x2 cards, and keep Ride Guidelines, Safety & Hygiene, Maintenance Log
+    // (plus any additional info shortcuts) in the unified list style below.
+    const primaryCardKeys = <String>[
+      'parkMap',
+      'rides',
+      'events',
+      'diningMenu',
+    ];
     final primaryGrid = <HomeShortcutDefinition>[];
     final infoList = <HomeShortcutDefinition>[];
-    for (final s in nonMapShortcuts) {
-      if (primaryKeys.contains(s.keyName) && primaryGrid.length < 4) {
+    for (final s in configured) {
+      if (primaryCardKeys.contains(s.keyName) && primaryGrid.length < 4) {
         primaryGrid.add(s);
       } else {
         infoList.add(s);
       }
-    }
-    while (primaryGrid.length < 4 && infoList.isNotEmpty) {
-      primaryGrid.add(infoList.removeAt(0));
     }
 
     return Scaffold(
@@ -735,29 +750,26 @@ class _VisitorHomeState extends State<VisitorHome> {
                 88, // Clear space so bottom items scroll cleanly above Ask Chiku FAB
               ),
               children: [
-                // 1. Compact #1 Priority Live Park Map Card
-                _parkMapHeroCard(cfg, isCompact),
-
-                // 2. Live Right Now: Up Next + Shortest Wait
+                // 1. Live Right Now: Up Next + Shortest Wait (controlled via CMS toggles)
                 _liveNowSection(cfg),
 
-                // 3. Vibrant Colorful 2x2 Explore Grid (zero dead white space!)
+                // 2. Clean 2x2 Explore Card Grid (Park Map, Rides, Events, Dining & Menu)
                 if (primaryGrid.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 6),
                   _sectionLabel('Explore the Park'),
                   const SizedBox(height: 8),
                   _primaryActionGrid(primaryGrid, cfg, isCompact),
                 ],
 
-                // 4. Compact Color-Accented Park Information Rows
+                // 3. Clean List Rows (Ride Guidelines, Safety & Hygiene, Maintenance Log)
                 if (infoList.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  _sectionLabel('Park Information & Timings'),
+                  const SizedBox(height: 16),
+                  _sectionLabel('Park Information & Guidelines'),
                   const SizedBox(height: 8),
                   _compactInfoRows(infoList, cfg),
                 ],
 
-                // 5. Compact Park Footer (locked to scanned location)
+                // 4. Compact Park Footer (locked to scanned location)
                 const SizedBox(height: 14),
                 _simpleParkFooter(cfg),
               ],
@@ -857,154 +869,6 @@ class _VisitorHomeState extends State<VisitorHome> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // ===========================================================================
-  // COMPACT #1 PRIORITY HERO CARD: PARK MAP & LIVE WAYFINDING
-  // ===========================================================================
-  Widget _parkMapHeroCard(Map<String, dynamic> cfg, bool isCompact) {
-    final placesCount =
-        ((cfg['parkMap'] as Map?)?['places'] as List?)?.length ?? 0;
-    final mapPreviewUrl = _imageUrl(
-      (cfg['exploreParkMapImageUrl']?.toString().trim().isNotEmpty == true)
-          ? cfg['exploreParkMapImageUrl']?.toString()
-          : (cfg['parkMap'] as Map?)?['img']?.toString(),
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x280C1D3F),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const ValueKey('wonderla-home-map-card'),
-          onTap: () => _openParkMap(cfg),
-          child: Padding(
-            padding: EdgeInsets.all(isCompact ? 13 : 15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: wonderlaGold,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              placesCount > 0
-                                  ? 'LIVE GPS MAP · $placesCount PLACES'
-                                  : 'LIVE GPS PARK MAP',
-                              style: _displayText(
-                                color: wonderlaCobalt,
-                                fontSize: 10,
-                                letterSpacing: 0.35,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            'Park Map',
-                            style: _displayText(
-                              color: wonderlaWhite,
-                              fontSize: isCompact ? 21 : 24,
-                              height: 1.05,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Live walking directions to rides, food & facilities',
-                            style: TextStyle(
-                              color: wonderlaWhite.withValues(alpha: .86),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: Container(
-                        width: isCompact ? 68 : 78,
-                        height: isCompact ? 68 : 78,
-                        decoration: BoxDecoration(
-                          color: wonderlaCobalt.withValues(alpha: .5),
-                          border: Border.all(
-                            color: wonderlaGold,
-                            width: 1.5,
-                          ),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: mapPreviewUrl.isNotEmpty
-                            ? Image.network(
-                                mapPreviewUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.map_rounded,
-                                  color: wonderlaGold,
-                                  size: 32,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.map_rounded,
-                                color: wonderlaGold,
-                                size: 32,
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 11),
-                FilledButton.icon(
-                  key: const ValueKey('wonderla-open-map-btn'),
-                  onPressed: () => _openParkMap(cfg),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: wonderlaGold,
-                    foregroundColor: wonderlaCobalt,
-                    minimumSize: const Size(double.infinity, 42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.directions_walk_rounded, size: 18),
-                  label: Text(
-                    'Open Live Park Map',
-                    style: _displayText(color: wonderlaCobalt, fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1315,6 +1179,11 @@ class _VisitorHomeState extends State<VisitorHome> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          key: ValueKey(
+            shortcut.keyName == 'parkMap'
+                ? 'wonderla-home-map-card'
+                : 'wonderla-home-card-${shortcut.keyName}',
+          ),
           onTap: () => _openSection(shortcut),
           child: Stack(
             children: [
@@ -1447,6 +1316,7 @@ class _VisitorHomeState extends State<VisitorHome> {
                 borderRadius: BorderRadius.circular(15),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
+                  key: ValueKey('wonderla-info-row-${shortcut.keyName}'),
                   onTap: () => _openSection(shortcut),
                   child: Container(
                     padding: const EdgeInsets.symmetric(

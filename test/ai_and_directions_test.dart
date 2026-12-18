@@ -317,8 +317,12 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Wonderla Bengaluru'), findsOneWidget);
-      expect(find.text('Open Live Park Map'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wonderla-home-map-card')), findsOneWidget);
       expect(find.text('Explore the Park'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('wonderla-info-row-rideGuidelines')),
+        findsOneWidget,
+      );
       expect(find.text('SELECT YOUR WONDER PARK'), findsNothing);
       expect(find.text('Switch Park'), findsNothing);
       expect(find.text('Admin CMS'), findsNothing);
@@ -452,7 +456,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Wonderla Bengaluru'), findsOneWidget);
-      expect(find.text('Open Live Park Map'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wonderla-home-map-card')), findsOneWidget);
       expect(find.text('Ask Chiku'), findsOneWidget);
     },
   );
