@@ -90,8 +90,8 @@ class _LoginPageState extends State<_LoginPage> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFEEF3FB), wonderlaCream, Color(0xFFFDF8E7)],
-            stops: [0, 0.55, 1],
+            colors: [wonderlaBlueTint, wonderlaCream, wonderlaYellowTint],
+            stops: [0, 0.58, 1],
           ),
         ),
         child: SafeArea(
@@ -150,7 +150,11 @@ class _LoginPageState extends State<_LoginPage> {
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [wonderlaNavy, wonderlaCobalt],
+                                colors: [
+                                  wonderlaDeepNavy,
+                                  wonderlaNavy,
+                                  wonderlaCobalt,
+                                ],
                               ),
                             ),
                             child: Column(

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../ai_assistant/wonderla_ai_sheet.dart';
 import '../cms/cms_api.dart';
@@ -20,8 +22,6 @@ import 'home_shortcut_catalog.dart';
 part 'visitor_section_screen.dart';
 
 const _navy = wonderlaNavy;
-const _pale = wonderlaCream;
-const _white = wonderlaWhite;
 
 TextStyle _displayText({
   required Color color,
@@ -41,7 +41,7 @@ TextStyle _displayText({
 TextStyle _uiText({
   required Color color,
   required double fontSize,
-  FontWeight fontWeight = FontWeight.w800,
+  FontWeight fontWeight = FontWeight.w700,
   double? height,
   double? letterSpacing,
 }) => TextStyle(
@@ -51,6 +51,78 @@ TextStyle _uiText({
   height: height,
   letterSpacing: letterSpacing,
 );
+
+/// Returns true when the visitor/admin opened an admin CMS URL directly
+/// (e.g. `/admin`, `/cms`, `/qr-code/admin`, `/qr-code/cms`, or `?admin=1`).
+bool isAdminRouteUri(Uri uri) {
+  final adminQuery = (uri.queryParameters['admin'] ?? '').trim().toLowerCase();
+  if (adminQuery == '1' || adminQuery == 'true') return true;
+
+  final pathSegments = _normalizedRouteSegments(uri);
+  if (pathSegments.isEmpty) return false;
+  if (pathSegments.length == 1 &&
+      (pathSegments.first == 'admin' || pathSegments.first == 'cms')) {
+    return true;
+  }
+  final qrIndex = pathSegments.indexOf('qr-code');
+  if (qrIndex >= 0 && qrIndex + 1 < pathSegments.length) {
+    final next = pathSegments[qrIndex + 1];
+    if (next == 'admin' || next == 'cms') return true;
+  }
+  return false;
+}
+
+/// Extracts the requested park slug from any supported QR code URL format:
+/// - `/qr-code/<slug>` (and trailing slash)
+/// - `/<slug>`
+/// - `?park=<slug>`
+/// - `/#/qr-code/<slug>` or `/#/<slug>`
+String? parseParkSlugFromUri(Uri uri) {
+  if (isAdminRouteUri(uri)) return null;
+
+  final query = uri.queryParameters['park']?.trim().toLowerCase();
+  if (query != null && query.isNotEmpty) return query;
+
+  final segments = _normalizedRouteSegments(uri);
+  if (segments.isEmpty) return null;
+
+  final qrIndex = segments.indexOf('qr-code');
+  if (qrIndex >= 0 && qrIndex + 1 < segments.length) {
+    final slug = segments[qrIndex + 1];
+    if (slug.isNotEmpty && slug != 'index.html' && slug != 'api') {
+      return slug;
+    }
+  }
+  if (segments.length == 1) {
+    final slug = segments.first;
+    if (slug.isNotEmpty &&
+        slug != 'index.html' &&
+        slug != 'qr-code' &&
+        slug != 'api') {
+      return slug;
+    }
+  }
+  return null;
+}
+
+List<String> _normalizedRouteSegments(Uri uri) {
+  final rawSegments = uri.pathSegments
+      .map((s) => s.trim().toLowerCase())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (rawSegments.isNotEmpty &&
+      !(rawSegments.length == 1 && rawSegments.first == 'index.html')) {
+    return rawSegments;
+  }
+  final frag = uri.fragment.trim();
+  if (frag.isEmpty) return rawSegments;
+  final fragUri = Uri.tryParse(frag.startsWith('/') ? frag : '/$frag');
+  if (fragUri == null) return rawSegments;
+  return fragUri.pathSegments
+      .map((s) => s.trim().toLowerCase())
+      .where((s) => s.isNotEmpty)
+      .toList();
+}
 
 /// Compares two CMS park config payloads and returns human-readable labels for
 /// every section that changed so visitors can be notified live.
@@ -78,8 +150,12 @@ List<String> describeParkConfigChanges(
   const overviewKeys = [
     'name',
     'location',
+    'openTime',
+    'closeTime',
     'homeShortcuts',
     'homeCardLabels',
+    'showShortestWait',
+    'showUpNext',
     'exploreParkMapImageUrl',
     'exploreRidesImageUrl',
     'exploreEventsImageUrl',
@@ -167,20 +243,20 @@ class _VisitorHomeState extends State<VisitorHome> {
   }
 
   String? _requestedSlug() {
-    final query = Uri.base.queryParameters['park'];
-    if (query != null && query.isNotEmpty) return query;
-    final segments = Uri.base.pathSegments;
-    final index = segments.indexOf('qr-code');
-    if (index >= 0 && index + 1 < segments.length) return segments[index + 1];
-    if (segments.length == 1 &&
-        segments.first.isNotEmpty &&
-        segments.first != 'index.html') {
-      return segments.first;
-    }
-    return null;
+    if (!kIsWeb) return null;
+    return parseParkSlugFromUri(Uri.base);
+  }
+
+  bool _isAdminRoute() {
+    if (!kIsWeb) return false;
+    return isAdminRouteUri(Uri.base);
   }
 
   Future<void> _loadInitial() async {
+    if (_isAdminRoute()) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -188,8 +264,6 @@ class _VisitorHomeState extends State<VisitorHome> {
     try {
       final slug = _requestedSlug();
       if (slug != null) {
-        // Shared park links already identify the requested record. Fetching
-        // the whole directory first adds an unnecessary network round trip.
         await _loadPark(slug);
       } else {
         _parks = (await _api.parks())
@@ -246,9 +320,7 @@ class _VisitorHomeState extends State<VisitorHome> {
   Future<void> _prefetchPark(String slug) async {
     try {
       await _requestPark(slug);
-    } catch (_) {
-      // Keep the directory usable if background preloading fails.
-    }
+    } catch (_) {}
   }
 
   Future<Map<String, dynamic>> _requestPark(String slug) {
@@ -314,21 +386,28 @@ class _VisitorHomeState extends State<VisitorHome> {
     );
   }
 
+  void _openSectionByKey(String key) {
+    final shortcut = HomeShortcutCatalog.byKey(key);
+    if (shortcut != null) _openSection(shortcut);
+  }
+
   void _openParkMap(
     Map<String, dynamic> cfg, {
     String? focusPlaceName,
     bool autoStartDirections = false,
+    Map<String, dynamic>? focusPlace,
     String? directionsUrl,
     String? directionsNote,
   }) {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => ConfiguredParkMapScreen(
           config: cfg,
           baseUrl: _api.baseUrl,
           api: _api,
           initialFocusPlaceName: focusPlaceName,
           autoStartDirections: autoStartDirections,
+          initialFocusPlace: focusPlace,
           initialDirectionsUrl: directionsUrl,
           initialDirectionsNote: directionsNote,
         ),
@@ -351,6 +430,21 @@ class _VisitorHomeState extends State<VisitorHome> {
     );
   }
 
+  Future<void> _openAdminCms() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const CmsScreen()),
+    );
+    if (!mounted) return;
+    _parkCache.clear();
+    final currentSlug = _park?['slug']?.toString();
+    if (currentSlug != null && currentSlug.isNotEmpty) {
+      await _loadPark(currentSlug);
+    } else {
+      await _loadInitial();
+    }
+  }
+
   List<HomeShortcutDefinition> _configuredShortcuts(
     Map<String, dynamic> config,
   ) {
@@ -367,7 +461,6 @@ class _VisitorHomeState extends State<VisitorHome> {
           .toList();
     }
 
-    // Read the earlier visibility format until the CMS saves the ordered list.
     final legacyVisibility = config['homeCardVisibility'] as Map?;
     final keys = [...HomeShortcutCatalog.defaultKeys];
     for (final key in const ['liveWaitTimes', 'wavePool']) {
@@ -390,378 +483,542 @@ class _VisitorHomeState extends State<VisitorHome> {
         .toList();
   }
 
-  ({String title, bool titleCase, String imageUrl}) _resolveShortcutMeta(
+  String _shortcutTitle(
     HomeShortcutDefinition shortcut,
     Map<String, dynamic> config,
   ) {
     final labels = config['homeCardLabels'] as Map?;
-    final labelValue = labels == null ? null : labels[shortcut.keyName];
-    final customTitle = labelValue?.toString().trim();
-    final hasCustomTitle = customTitle != null && customTitle.isNotEmpty;
-    return (
-      title: hasCustomTitle ? customTitle : shortcut.label,
-      titleCase: !hasCustomTitle,
-      imageUrl: _imageUrl(
-        shortcut.imageConfigKey == null
-            ? null
-            : config[shortcut.imageConfigKey!]?.toString(),
-      ),
-    );
+    final custom = labels?[shortcut.keyName]?.toString().trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return shortcut.label
+        .split(' ')
+        .map(
+          (w) => w == '&' || w.isEmpty
+              ? w
+              : '${w[0]}${w.substring(1).toLowerCase()}',
+        )
+        .join(' ');
   }
 
-  ({
-    List<Color> gradient,
-    List<Color> richGradient,
-    Color iconColor,
-    String badge,
-    String subtitle,
-  })
-  _cardTheme(String keyName) => switch (keyName) {
-    'parkMap' => (
-      gradient: const [Color(0xFFDBEAFE), Color(0xFFBFDBFE)],
-      richGradient: const [Color(0xFF0F2D6B), Color(0xFF1D4ED8)],
-      iconColor: const Color(0xFF1D4ED8),
-      badge: 'MAP',
-      subtitle: 'Live routes',
-    ),
-    'rides' => (
-      gradient: const [Color(0xFFEDE9FE), Color(0xFFDDD6FE)],
-      richGradient: const [Color(0xFF3B1D7A), Color(0xFF6D28D9)],
-      iconColor: const Color(0xFF6D28D9),
-      badge: 'THRILLS',
-      subtitle: 'Rides & waits',
-    ),
-    'events' => (
-      gradient: const [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
-      richGradient: const [Color(0xFF92400E), Color(0xFFD97706)],
-      iconColor: const Color(0xFFB45309),
-      badge: 'SHOWS',
-      subtitle: 'Daily schedule',
-    ),
-    'diningMenu' => (
-      gradient: const [Color(0xFFFFEDD5), Color(0xFFFED7AA)],
-      richGradient: const [Color(0xFF9A3412), Color(0xFFEA580C)],
-      iconColor: const Color(0xFFC2410C),
-      badge: 'FOOD',
-      subtitle: 'Menus & veg',
-    ),
-    'liveWaitTimes' => (
-      gradient: const [Color(0xFFDCFCE7), Color(0xFFBBF7D0)],
-      richGradient: const [Color(0xFF065F46), Color(0xFF059669)],
-      iconColor: const Color(0xFF15803D),
-      badge: 'QUEUES',
-      subtitle: 'Wait times',
-    ),
-    'wavePool' => (
-      gradient: const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)],
-      richGradient: const [Color(0xFF075985), Color(0xFF0284C7)],
-      iconColor: const Color(0xFF0369A1),
-      badge: 'WATER',
-      subtitle: 'Wave sessions',
-    ),
-    'rideGuidelines' => (
-      gradient: const [Color(0xFFE0E7FF), Color(0xFFC7D2FE)],
-      richGradient: const [Color(0xFF1E3A8A), Color(0xFF3730A3)],
-      iconColor: const Color(0xFF3730A3),
-      badge: 'RULES',
-      subtitle: 'Height info',
-    ),
-    'safetyHygiene' => (
-      gradient: const [Color(0xFFCCFBF1), Color(0xFF99F6E4)],
-      richGradient: const [Color(0xFF115E59), Color(0xFF0D9488)],
-      iconColor: const Color(0xFF0F766E),
-      badge: 'CARE',
-      subtitle: 'Park safety',
-    ),
-    'maintenanceLog' => (
-      gradient: const [Color(0xFFE2E8F0), Color(0xFFCBD5E1)],
-      richGradient: const [Color(0xFF1E293B), Color(0xFF475569)],
-      iconColor: const Color(0xFF334155),
-      badge: 'STATUS',
-      subtitle: 'Service log',
-    ),
-    _ => (
-      gradient: const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
-      richGradient: const [wonderlaNavy, wonderlaCobalt],
-      iconColor: wonderlaCobalt,
-      badge: 'PARK',
-      subtitle: '',
-    ),
-  };
-
-  String _dynamicSubtitle(String keyName, Map<String, dynamic> config) {
+  String _shortcutSubtitle(String keyName, Map<String, dynamic> config) {
     switch (keyName) {
       case 'parkMap':
-        return 'Live wayfinding';
+        final count =
+            ((config['parkMap'] as Map?)?['places'] as List?)?.length ?? 0;
+        return count > 0 ? '$count live GPS places' : 'Live GPS routes';
       case 'rides':
         final count = (config['rides'] as List?)?.length ?? 0;
         return count > 0 ? '$count thrills & queues' : 'Thrills & queues';
       case 'events':
-        return 'Shows & parades';
+        final count = (config['events'] as List?)?.length ?? 0;
+        return count > 0 ? '$count shows today' : 'Shows & parades';
       case 'diningMenu':
         final count = (config['dining'] as List?)?.length ?? 0;
-        return count > 0
-            ? '$count food ${count == 1 ? 'court' : 'courts'}'
-            : 'Food courts & menus';
+        return count > 0 ? '$count food outlets' : 'Food & menus';
       case 'liveWaitTimes':
-        return 'Real-time queue waits';
+        return 'Shortest queues now';
       case 'wavePool':
-        return 'Daily wave & rain sessions';
+        return 'Wave & rain timings';
       case 'rideGuidelines':
-        return 'Height & locker rules';
+        return 'Timings, height & swimwear';
       case 'safetyHygiene':
-        return 'Park standards & first aid';
+        return 'First aid & park standards';
       case 'maintenanceLog':
-        return 'Daily ride inspections';
+        return 'Daily verified safety checks';
       default:
         return '';
     }
   }
 
-  Widget _tileGrid(
-    List<HomeShortcutDefinition> shortcuts,
-    Map<String, dynamic> config, {
-    required double availableWidth,
-    required bool compact,
-    required int delayOffset,
-    bool expandToFill = false,
-  }) {
-    if (shortcuts.isEmpty) return const SizedBox.shrink();
-    final gap = compact ? 10.0 : 12.0;
-
-    // Top 2x2 grid for primary attractions (up to 4 cards), followed by sleek
-    // full-width horizontal cards for park info & secondary items.
-    final gridCount = shortcuts.length >= 4 ? 4 : shortcuts.length;
-    final gridItems = shortcuts.sublist(0, gridCount);
-    final listItems = shortcuts.sublist(gridCount);
-
-    Widget buildGridRow(List<HomeShortcutDefinition> items, int rowIndex) {
-      final row = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) SizedBox(width: gap),
-            Expanded(
-              child: Builder(
-                builder: (_) {
-                  final shortcut = items[i];
-                  final meta = _resolveShortcutMeta(shortcut, config);
-                  final theme = _cardTheme(shortcut.keyName);
-                  return ShortcutCard(
-                    title: meta.title,
-                    titleCase: meta.titleCase,
-                    subtitle: _dynamicSubtitle(shortcut.keyName, config),
-                    icon: shortcut.icon,
-                    imageUrl: meta.imageUrl,
-                    accentGradient: theme.gradient,
-                    accentIconColor: theme.iconColor,
-                    delay: (delayOffset + rowIndex * 2 + i) * 35,
-                    compact: compact,
-                    onTap: () => _openSection(shortcut),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
-      );
-      return expandToFill ? row : IntrinsicHeight(child: row);
+  String? _shortcutBadge(String keyName, Map<String, dynamic> config) {
+    switch (keyName) {
+      case 'rides':
+        final n = (config['rides'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
+      case 'diningMenu':
+        final n = (config['dining'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
+      case 'events':
+        final n = (config['events'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
+      case 'liveWaitTimes':
+        final n = (config['liveWaitTimes'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
+      case 'wavePool':
+        final n = (config['waveRainDance'] as List?)?.length ?? 0;
+        return n > 0 ? '$n' : null;
+      default:
+        return null;
     }
-
-    final gridRows = <Widget>[
-      for (var r = 0; r < gridItems.length; r += 2)
-        buildGridRow(
-          gridItems.sublist(r, (r + 2).clamp(0, gridItems.length)),
-          r ~/ 2,
-        ),
-    ];
-
-    final horizontalRows = <Widget>[
-      for (var i = 0; i < listItems.length; i++)
-        Builder(
-          builder: (_) {
-            final shortcut = listItems[i];
-            final meta = _resolveShortcutMeta(shortcut, config);
-            final theme = _cardTheme(shortcut.keyName);
-            return ShortcutCard(
-              title: meta.title,
-              titleCase: meta.titleCase,
-              subtitle: _dynamicSubtitle(shortcut.keyName, config),
-              icon: shortcut.icon,
-              imageUrl: meta.imageUrl,
-              accentGradient: theme.gradient,
-              accentIconColor: theme.iconColor,
-              horizontal: true,
-              delay: (delayOffset + gridItems.length + i) * 35,
-              compact: compact,
-              onTap: () => _openSection(shortcut),
-            );
-          },
-        ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < gridRows.length; i++) ...[
-          if (i > 0) SizedBox(height: gap),
-          if (expandToFill) Expanded(flex: 28, child: gridRows[i]) else gridRows[i],
-        ],
-        if (horizontalRows.isNotEmpty) ...[
-          SizedBox(height: gap + 2),
-          for (var i = 0; i < horizontalRows.length; i++) ...[
-            if (i > 0) SizedBox(height: compact ? 8 : 10),
-            if (expandToFill)
-              Expanded(flex: 15, child: horizontalRows[i])
-            else
-              horizontalRows[i],
-          ],
-        ],
-      ],
-    );
   }
+
+  /// Official wonderla.com rich card color themes (zero plain white voids!)
+  ({
+    List<Color> gradient,
+    Color titleColor,
+    Color subtitleColor,
+    Color iconBg,
+    Color iconFg,
+    Color badgeBg,
+    Color badgeFg,
+    Color watermarkColor,
+  })
+  _colorfulTileTheme(String keyName) => switch (keyName) {
+    'rides' => (
+      gradient: const [wonderlaCobalt, Color(0xFF2339A8)],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFE0E7FF),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaCobalt,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaCobalt,
+      watermarkColor: Color(0x22FFFFFF),
+    ),
+    'diningMenu' => (
+      gradient: const [wonderlaGold, wonderlaWarmGold],
+      titleColor: wonderlaNavy,
+      subtitleColor: Color(0xFF2B3C5E),
+      iconBg: wonderlaCobalt,
+      iconFg: wonderlaGold,
+      badgeBg: wonderlaCobalt,
+      badgeFg: wonderlaWhite,
+      watermarkColor: Color(0x1E22304A),
+    ),
+    'events' => (
+      gradient: const [wonderlaDeepNavy, wonderlaNavy],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFD6DFF5),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaNavy,
+      badgeBg: wonderlaCobalt,
+      badgeFg: wonderlaWhite,
+      watermarkColor: Color(0x1FFAD600),
+    ),
+    'wavePool' || 'liveWaitTimes' => (
+      gradient: const [Color(0xFF4F66DF), wonderlaCobalt],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFE4EAFF),
+      iconBg: wonderlaWhite,
+      iconFg: wonderlaCobalt,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaCobalt,
+      watermarkColor: Color(0x22FFFFFF),
+    ),
+    'rideGuidelines' => (
+      gradient: const [wonderlaNavy, wonderlaCobalt],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFDCE4FA),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaCobalt,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaCobalt,
+      watermarkColor: Color(0x1EFFFFFF),
+    ),
+    'safetyHygiene' => (
+      gradient: const [Color(0xFF1F386E), wonderlaCobalt],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFDCE4FA),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaNavy,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaNavy,
+      watermarkColor: Color(0x1EFFFFFF),
+    ),
+    _ => (
+      gradient: const [wonderlaDeepNavy, Color(0xFF2A428A)],
+      titleColor: wonderlaWhite,
+      subtitleColor: Color(0xFFDCE4FA),
+      iconBg: wonderlaGold,
+      iconFg: wonderlaCobalt,
+      badgeBg: wonderlaGold,
+      badgeFg: wonderlaCobalt,
+      watermarkColor: Color(0x1EFFFFFF),
+    ),
+  };
+
+  ({Color bg, Color border, Color stripe, Color iconBg, Color iconFg})
+  _infoRowStyle(String keyName) => switch (keyName) {
+    'rideGuidelines' => (
+      bg: wonderlaBlueTint,
+      border: wonderlaBlueBorder,
+      stripe: wonderlaCobalt,
+      iconBg: wonderlaCobalt,
+      iconFg: wonderlaGold,
+    ),
+    'safetyHygiene' => (
+      bg: wonderlaYellowTint,
+      border: wonderlaGold,
+      stripe: wonderlaNavy,
+      iconBg: wonderlaNavy,
+      iconFg: wonderlaGold,
+    ),
+    'maintenanceLog' => (
+      bg: wonderlaBlueTint,
+      border: wonderlaBlueBorder,
+      stripe: wonderlaNavy,
+      iconBg: wonderlaGold,
+      iconFg: wonderlaCobalt,
+    ),
+    _ => (
+      bg: wonderlaBlueTint,
+      border: wonderlaBlueBorder,
+      stripe: wonderlaCobalt,
+      iconBg: wonderlaCobalt,
+      iconFg: wonderlaWhite,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
+    if (_isAdminRoute()) {
+      return CmsScreen(api: _api);
+    }
     final requestedSlug = _requestedSlug();
     if (_loading && requestedSlug != null) {
       return const Scaffold(
-        backgroundColor: _pale,
-        body: Center(child: CircularProgressIndicator(color: _navy)),
+        backgroundColor: wonderlaBlueTint,
+        body: Center(child: CircularProgressIndicator(color: wonderlaCobalt)),
       );
     }
     if (_error != null && requestedSlug != null) {
       return Scaffold(
-        backgroundColor: _pale,
+        backgroundColor: wonderlaBlueTint,
         body: SafeArea(
           child: _LoadError(message: _error!, onRetry: _loadInitial),
         ),
       );
     }
     if (_park == null) return _directory();
+
     final cfg = _park!;
-    final compactHome = MediaQuery.sizeOf(context).width < 390;
+    final width = MediaQuery.sizeOf(context).width;
+    final isCompact = width < 390;
+
+    final configured = _configuredShortcuts(cfg);
+    final nonMapShortcuts = configured
+        .where((s) => s.keyName != 'parkMap')
+        .toList();
+    final primaryKeys = const ['rides', 'diningMenu', 'events', 'wavePool'];
+    final primaryGrid = <HomeShortcutDefinition>[];
+    final infoList = <HomeShortcutDefinition>[];
+    for (final s in nonMapShortcuts) {
+      if (primaryKeys.contains(s.keyName) && primaryGrid.length < 4) {
+        primaryGrid.add(s);
+      } else {
+        infoList.add(s);
+      }
+    }
+    while (primaryGrid.length < 4 && infoList.isNotEmpty) {
+      primaryGrid.add(infoList.removeAt(0));
+    }
+
     return Scaffold(
-      backgroundColor: _pale,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFE4EEFC),
-              Color(0xFFF3F7FD),
-              Color(0xFFFFF8E8),
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, viewport) {
-              final shortcuts = _configuredShortcuts(cfg);
-              final horizontalPad = compactHome ? 16.0 : 22.0;
-              final contentWidth =
-                  (viewport.maxWidth - horizontalPad * 2).clamp(240.0, 900.0);
-              final hasNextActivity =
-                  ParkScheduleHelper.nextActivity(cfg) != null;
-              final hasQuickPills =
-                  ParkScheduleHelper.shortestWait(cfg) != null ||
-                  SavedPlacesStore.instance.savedCount(
-                        cfg['slug']?.toString() ?? 'park',
-                      ) >
-                      0;
-              final gridCount = shortcuts.length >= 4 ? 4 : shortcuts.length;
-              final gridRowCount = (gridCount + 1) ~/ 2;
-              final listCount = (shortcuts.length - gridCount).clamp(0, 99);
-              final minRequiredHeight =
-                  160.0 +
-                  (hasNextActivity ? 94.0 : 0.0) +
-                  (hasQuickPills ? 46.0 : 0.0) +
-                  (gridRowCount * 148.0) +
-                  (listCount * 76.0);
-              final expandToFill =
-                  viewport.maxHeight >= minRequiredHeight &&
-                  shortcuts.length <= 9;
+      backgroundColor: const Color(0xFFEDF1FA),
+      appBar: _cleanWonderlaAppBar(cfg, isCompact),
+      bottomNavigationBar: _cleanBottomNavBar(cfg),
+      floatingActionButton: WonderlaAiFab(
+        compact: isCompact,
+        onTap: () => _openAiAssistant(cfg),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      body: RefreshIndicator(
+        color: wonderlaCobalt,
+        onRefresh: _syncActiveParkFromCms,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                isCompact ? 12 : 16,
+                12,
+                isCompact ? 12 : 16,
+                88, // Clear space so bottom items scroll cleanly above Ask Chiku FAB
+              ),
+              children: [
+                // 1. Compact #1 Priority Live Park Map Card
+                _parkMapHeroCard(cfg, isCompact),
 
-              final grid = _tileGrid(
-                shortcuts,
-                cfg,
-                availableWidth: contentWidth,
-                compact: viewport.maxWidth < 520,
-                delayOffset: 0,
-                expandToFill: expandToFill,
-              );
+                // 2. Live Right Now: Up Next + Shortest Wait
+                _liveNowSection(cfg),
 
-              final content = Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPad,
-                      16,
-                      horizontalPad,
-                      14,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Explore Wonderla',
-                          style: _displayText(
-                            color: _navy,
-                            fontSize: compactHome ? 25 : 29,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        _liveHighlightsStrip(cfg),
-                        const SizedBox(height: 14),
-                        if (expandToFill) Expanded(child: grid) else grid,
-                        const SizedBox(height: 14),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Have a Wonder-ful day!',
-                                style: _uiText(
-                                  color: wonderlaMuted,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            WonderlaAiFab(
-                              compact: compactHome,
-                              onTap: () => _openAiAssistant(cfg),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
+                // 3. Vibrant Colorful 2x2 Explore Grid (zero dead white space!)
+                if (primaryGrid.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _sectionLabel('Explore the Park'),
+                  const SizedBox(height: 8),
+                  _primaryActionGrid(primaryGrid, cfg, isCompact),
+                ],
 
-              if (expandToFill) {
-                return SizedBox(
-                  width: viewport.maxWidth,
-                  height: viewport.maxHeight,
-                  child: content,
-                );
-              }
-              return SingleChildScrollView(child: content);
-            },
+                // 4. Compact Color-Accented Park Information Rows
+                if (infoList.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _sectionLabel('Park Information & Timings'),
+                  const SizedBox(height: 8),
+                  _compactInfoRows(infoList, cfg),
+                ],
+
+                // 5. Compact Park Footer (locked to scanned location)
+                const SizedBox(height: 14),
+                _simpleParkFooter(cfg),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _liveHighlightsStrip(Map<String, dynamic> cfg) {
+  // ===========================================================================
+  // COMPACT CURVED WONDERLA HEADER (Logo + Active Park Status)
+  // ===========================================================================
+  String _parkHoursLabel(Map<String, dynamic> cfg) {
+    final open = cfg['openTime']?.toString().trim() ?? '';
+    final close = cfg['closeTime']?.toString().trim() ?? '';
+    if (open.isNotEmpty && close.isNotEmpty) {
+      return 'Open $open – $close';
+    }
+    if (open.isNotEmpty) return 'Opens $open';
+    if (close.isNotEmpty) return 'Open till $close';
+    return 'Open 11:00 AM – 6:00 PM';
+  }
+
+  PreferredSizeWidget _cleanWonderlaAppBar(
+    Map<String, dynamic> cfg,
+    bool isCompact,
+  ) {
+    final parkName = cfg['name']?.toString().trim() ?? 'Wonderla';
+    final hoursLabel = _parkHoursLabel(cfg);
+    return AppBar(
+      backgroundColor: wonderlaWhite,
+      surfaceTintColor: wonderlaWhite,
+      elevation: 1.5,
+      shadowColor: const Color(0x1A0C1D3F),
+      toolbarHeight: 62,
+      automaticallyImplyLeading: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
+      ),
+      title: Row(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isCompact ? 96 : 114,
+              maxHeight: isCompact ? 32 : 36,
+            ),
+            child: Image.asset(
+              'assets/images/wonderla_logo.webp',
+              height: isCompact ? 32 : 36,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => Text(
+                'WONDERLA',
+                style: _displayText(color: wonderlaNavy, fontSize: 17),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  parkName,
+                  style: _displayText(
+                    color: wonderlaNavy,
+                    fontSize: isCompact ? 14 : 15.5,
+                    height: 1.12,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: wonderlaSuccess,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        hoursLabel,
+                        style: const TextStyle(
+                          color: wonderlaCobalt,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // COMPACT #1 PRIORITY HERO CARD: PARK MAP & LIVE WAYFINDING
+  // ===========================================================================
+  Widget _parkMapHeroCard(Map<String, dynamic> cfg, bool isCompact) {
+    final placesCount =
+        ((cfg['parkMap'] as Map?)?['places'] as List?)?.length ?? 0;
+    final mapPreviewUrl = _imageUrl(
+      (cfg['exploreParkMapImageUrl']?.toString().trim().isNotEmpty == true)
+          ? cfg['exploreParkMapImageUrl']?.toString()
+          : (cfg['parkMap'] as Map?)?['img']?.toString(),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x280C1D3F),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('wonderla-home-map-card'),
+          onTap: () => _openParkMap(cfg),
+          child: Padding(
+            padding: EdgeInsets.all(isCompact ? 13 : 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: wonderlaGold,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              placesCount > 0
+                                  ? 'LIVE GPS MAP · $placesCount PLACES'
+                                  : 'LIVE GPS PARK MAP',
+                              style: _displayText(
+                                color: wonderlaCobalt,
+                                fontSize: 10,
+                                letterSpacing: 0.35,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Text(
+                            'Park Map',
+                            style: _displayText(
+                              color: wonderlaWhite,
+                              fontSize: isCompact ? 21 : 24,
+                              height: 1.05,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Live walking directions to rides, food & facilities',
+                            style: TextStyle(
+                              color: wonderlaWhite.withValues(alpha: .86),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: Container(
+                        width: isCompact ? 68 : 78,
+                        height: isCompact ? 68 : 78,
+                        decoration: BoxDecoration(
+                          color: wonderlaCobalt.withValues(alpha: .5),
+                          border: Border.all(
+                            color: wonderlaGold,
+                            width: 1.5,
+                          ),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: mapPreviewUrl.isNotEmpty
+                            ? Image.network(
+                                mapPreviewUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  Icons.map_rounded,
+                                  color: wonderlaGold,
+                                  size: 32,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.map_rounded,
+                                color: wonderlaGold,
+                                size: 32,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 11),
+                FilledButton.icon(
+                  key: const ValueKey('wonderla-open-map-btn'),
+                  onPressed: () => _openParkMap(cfg),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: wonderlaGold,
+                    foregroundColor: wonderlaCobalt,
+                    minimumSize: const Size(double.infinity, 42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.directions_walk_rounded, size: 18),
+                  label: Text(
+                    'Open Live Park Map',
+                    style: _displayText(color: wonderlaCobalt, fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // COMPACT LIVE RIGHT NOW: UP NEXT + SHORTEST WAIT & MY DAY PILLS
+  // ===========================================================================
+  Widget _liveNowSection(Map<String, dynamic> cfg) {
     final slug = cfg['slug']?.toString() ?? 'park';
-    final nextActivity = ParkScheduleHelper.nextActivity(cfg);
-    final shortestWait = ParkScheduleHelper.shortestWait(cfg);
+    final showUpNext = cfg['showUpNext'] == true;
+    final showShortestWait = cfg['showShortestWait'] == true;
+    final nextActivity = showUpNext ? ParkScheduleHelper.nextActivity(cfg) : null;
+    final shortestWait =
+        showShortestWait ? ParkScheduleHelper.shortestWait(cfg) : null;
 
     return ListenableBuilder(
       listenable: SavedPlacesStore.instance,
@@ -775,195 +1032,39 @@ class _VisitorHomeState extends State<VisitorHome> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (nextActivity != null)
-                Builder(
-                  builder: (context) {
-                    final rawActivityImage =
-                        (nextActivity.imageUrl?.trim().isNotEmpty == true)
-                        ? nextActivity.imageUrl
-                        : nextActivity.isWaterActivity
-                        ? cfg['exploreWaveImageUrl']?.toString()
-                        : cfg['exploreEventsImageUrl']?.toString();
-                    final activityImageUrl = _imageUrl(rawActivityImage);
-                    Widget fallbackIcon() => Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: nextActivity.isWaterActivity
-                            ? const Color(0xFFE0F2FE)
-                            : const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        ParkScheduleHelper.iconFor(nextActivity),
-                        color: nextActivity.isWaterActivity
-                            ? const Color(0xFF0369A1)
-                            : wonderlaNavy,
-                        size: 24,
-                      ),
-                    );
-                    return Container(
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFFDCE9FF), Color(0xFFEDF4FF)],
-                        ),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFFC5DBFF)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x12102454),
-                            blurRadius: 14,
-                            offset: Offset(0, 5),
-                          ),
-                        ],
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(24),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () {
-                            final shortcut = nextActivity.isWaterActivity
-                                ? HomeShortcutCatalog.byKey('wavePool')
-                                : HomeShortcutCatalog.byKey('events');
-                            if (shortcut != null) _openSection(shortcut);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 50,
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(15),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x10102454),
-                                        blurRadius: 6,
-                                        offset: Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: activityImageUrl.isNotEmpty
-                                      ? Image.network(
-                                          activityImageUrl,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) =>
-                                              fallbackIcon(),
-                                        )
-                                      : fallbackIcon(),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Wrap(
-                                        spacing: 7,
-                                        runSpacing: 3,
-                                        crossAxisAlignment:
-                                            WrapCrossAlignment.center,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: wonderlaNavy,
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                            child: const Text(
-                                              'UP NEXT',
-                                              style: TextStyle(
-                                                color: wonderlaGold,
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.w900,
-                                                letterSpacing: 0.5,
-                                              ),
-                                            ),
-                                          ),
-                                          Text(
-                                            '${nextActivity.timeLabel} · ${nextActivity.countdownLabel}',
-                                            style: const TextStyle(
-                                              color: wonderlaCobalt,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        nextActivity.title,
-                                        style: _displayText(
-                                          color: wonderlaNavy,
-                                          fontSize: 17,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: wonderlaNavy,
-                                  size: 22,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              if (shortestWait != null || savedCount > 0) ...[
-                const SizedBox(height: 8),
+              if (nextActivity != null) ...[
+                _upNextCard(nextActivity, cfg),
+                if (shortestWait != null || savedCount > 0)
+                  const SizedBox(height: 8),
+              ],
+              if (shortestWait != null || savedCount > 0)
                 Wrap(
                   spacing: 8,
-                  runSpacing: 8,
+                  runSpacing: 6,
                   children: [
                     if (shortestWait != null)
-                      _homeQuickPill(
+                      _quickInfoPill(
                         icon: Icons.bolt_rounded,
-                        iconColor: wonderlaSuccess,
-                        textColor: wonderlaNavy,
-                        backgroundColor: Colors.white.withValues(alpha: .92),
-                        borderColor: wonderlaBorder,
+                        iconColor: wonderlaGold,
+                        bg: wonderlaNavy,
+                        textColor: wonderlaWhite,
+                        border: wonderlaCobalt,
                         label:
                             'Shortest wait: ${shortestWait.title} · ${shortestWait.minutes}m',
-                        onTap: () {
-                          final shortcut = HomeShortcutCatalog.byKey(
-                            'liveWaitTimes',
-                          );
-                          if (shortcut != null) _openSection(shortcut);
-                        },
+                        onTap: () => _openSectionByKey('liveWaitTimes'),
                       ),
                     if (savedCount > 0)
-                      _homeQuickPill(
+                      _quickInfoPill(
                         icon: Icons.favorite_rounded,
-                        iconColor: wonderlaFlagRed,
+                        iconColor: wonderlaCobalt,
+                        bg: wonderlaGold,
                         textColor: wonderlaNavy,
-                        backgroundColor: Colors.white.withValues(alpha: .92),
-                        borderColor: wonderlaBorder,
+                        border: wonderlaGold,
                         label: 'My Day · $savedCount saved',
                         onTap: () => _openParkMap(cfg),
                       ),
                   ],
                 ),
-              ],
             ],
           ),
         );
@@ -971,31 +1072,158 @@ class _VisitorHomeState extends State<VisitorHome> {
     );
   }
 
-  Widget _homeQuickPill({
+  Widget _upNextCard(
+    UpcomingParkActivity nextActivity,
+    Map<String, dynamic> cfg,
+  ) {
+    final rawImg = (nextActivity.imageUrl?.trim().isNotEmpty == true)
+        ? nextActivity.imageUrl
+        : nextActivity.isWaterActivity
+        ? cfg['exploreWaveImageUrl']?.toString()
+        : cfg['exploreEventsImageUrl']?.toString();
+    final imageUrl = _imageUrl(rawImg);
+
+    Widget fallbackIcon() => Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: wonderlaCobalt,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(
+        ParkScheduleHelper.iconFor(nextActivity),
+        color: wonderlaGold,
+        size: 22,
+      ),
+    );
+
+    return Material(
+      color: wonderlaYellowTint,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openSectionByKey(
+          nextActivity.isWaterActivity ? 'wavePool' : 'events',
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: wonderlaGold, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: imageUrl.isNotEmpty
+                      ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallbackIcon(),
+                        )
+                      : fallbackIcon(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: wonderlaCobalt,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'UP NEXT',
+                            style: TextStyle(
+                              color: wonderlaGold,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${nextActivity.timeLabel} · ${nextActivity.countdownLabel}',
+                          style: const TextStyle(
+                            color: wonderlaCobalt,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      nextActivity.title,
+                      style: _displayText(
+                        color: wonderlaNavy,
+                        fontSize: 15.5,
+                        height: 1.12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: const BoxDecoration(
+                  color: wonderlaCobalt,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: wonderlaGold,
+                  size: 16,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickInfoPill({
     required IconData icon,
     required Color iconColor,
+    required Color bg,
+    required Color textColor,
+    required Color border,
     required String label,
     required VoidCallback onTap,
-    Color textColor = wonderlaNavy,
-    Color backgroundColor = Colors.white,
-    Color borderColor = wonderlaBorder,
   }) => Material(
-    color: backgroundColor,
-    borderRadius: BorderRadius.circular(18),
+    color: bg,
+    borderRadius: BorderRadius.circular(999),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: borderColor),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: iconColor),
-            const SizedBox(width: 6),
+            Icon(icon, size: 14, color: iconColor),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
@@ -1012,222 +1240,633 @@ class _VisitorHomeState extends State<VisitorHome> {
     ),
   );
 
-  Widget _directory() => Scaffold(
-    backgroundColor: _pale,
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 25),
-                  child: Column(
-                    children: [
-                      Image.asset(
-                        'assets/images/wonderla_logo.webp',
-                        width: 220,
-                        height: 85,
-                        fit: BoxFit.contain,
-                      ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'YOUR DAY STARTS HERE',
-                        style: TextStyle(
-                          color: _navy,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Choose your park',
-                        style: TextStyle(
-                          color: _navy,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Open your park guide for rides, dining and more.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: wonderlaNavy, fontSize: 15),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                sliver: SliverList.separated(
-                  itemCount: _parks.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, i) {
-                    final p = _parks[i];
-                    final slug = p['slug']?.toString() ?? '';
-                    final thumbUrl = slug.isEmpty
-                        ? ''
-                        : _imageUrl('/wonderla/parks/$slug.png');
-                    return Card(
-                      color: _white,
-                      elevation: 1,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: const BorderSide(color: wonderlaBorder),
-                      ),
-                      child: InkWell(
-                        onTap: () => _loadPark(slug),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(15),
-                                child: SizedBox(
-                                  width: 60,
-                                  height: 60,
-                                  child: thumbUrl.isNotEmpty
-                                      ? Image.network(
-                                          thumbUrl,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) =>
-                                              _parkThumbFallback(),
-                                        )
-                                      : _parkThumbFallback(),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p['name']?.toString() ?? '',
-                                      style: const TextStyle(
-                                        color: _navy,
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 14,
-                                          color: wonderlaCobalt,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Expanded(
-                                          child: Text(
-                                            p['location']?.toString() ?? '',
-                                            style: const TextStyle(
-                                              color: wonderlaMuted,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: wonderlaCream,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: wonderlaNavy,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (_loading && _parks.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(
-                      child: CircularProgressIndicator(color: _navy),
+  // ===========================================================================
+  // VIBRANT COLORFUL 2x2 EXPLORE GRID (Zero empty white space!)
+  // ===========================================================================
+  Widget _sectionLabel(String text) => Text(
+    text,
+    style: _displayText(
+      color: wonderlaNavy,
+      fontSize: 16,
+      letterSpacing: -0.25,
+    ),
+  );
+
+  Widget _primaryActionGrid(
+    List<HomeShortcutDefinition> items,
+    Map<String, dynamic> cfg,
+    bool isCompact,
+  ) {
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += 2) {
+      final left = items[i];
+      final right = i + 1 < items.length ? items[i + 1] : null;
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _colorfulExploreTile(left, cfg, isCompact)),
+              if (right != null) ...[
+                const SizedBox(width: 10),
+                Expanded(child: _colorfulExploreTile(right, cfg, isCompact)),
+              ],
+            ],
+          ),
+        ),
+      );
+      if (i + 2 < items.length) rows.add(const SizedBox(height: 10));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+  }
+
+  Widget _colorfulExploreTile(
+    HomeShortcutDefinition shortcut,
+    Map<String, dynamic> cfg,
+    bool isCompact,
+  ) {
+    final title = _shortcutTitle(shortcut, cfg);
+    final subtitle = _shortcutSubtitle(shortcut.keyName, cfg);
+    final countBadge = _shortcutBadge(shortcut.keyName, cfg);
+    final theme = _colorfulTileTheme(shortcut.keyName);
+    final coverImg = _imageUrl(
+      shortcut.imageConfigKey == null
+          ? null
+          : cfg[shortcut.imageConfigKey!]?.toString(),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: theme.gradient,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1E0C1D3F),
+            blurRadius: 12,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _openSection(shortcut),
+          child: Stack(
+            children: [
+              if (coverImg.isNotEmpty)
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: 0.24,
+                    child: Image.network(
+                      coverImg,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
                   ),
-                )
-              else if (_error != null && _parks.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 20, 22, 8),
-                    child: Column(
+                ),
+              // Decorative subtle corner icon fills space with rich Wonderla character
+              Positioned(
+                right: -10,
+                bottom: -10,
+                child: Icon(
+                  shortcut.icon,
+                  size: 66,
+                  color: theme.watermarkColor,
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.all(isCompact ? 12 : 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
                       children: [
-                        Text(
-                          'We couldn’t load the park list. Check your connection and try again.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: _navy),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: theme.iconBg,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            shortcut.icon,
+                            color: theme.iconFg,
+                            size: 20,
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: _loadInitial,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Try again'),
-                        ),
+                        const Spacer(),
+                        if (countBadge != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.badgeBg,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              countBadge,
+                              style: TextStyle(
+                                color: theme.badgeFg,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: theme.titleColor,
+                            size: 18,
+                          ),
                       ],
                     ),
-                  ),
-                )
-              else if (_parks.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No parks are published yet. Please check back soon.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: _navy),
+                    const SizedBox(height: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: _displayText(
+                            color: theme.titleColor,
+                            fontSize: isCompact ? 15 : 16,
+                            height: 1.12,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2.5),
+                          Text(
+                            subtitle,
+                            style: _uiText(
+                              color: theme.subtitleColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ),
-                ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(22),
-                  child: Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const CmsScreen()),
-                        );
-                        if (!mounted) return;
-                        _parkCache.clear();
-                        await _loadInitial();
-                      },
-                      icon: const Icon(Icons.admin_panel_settings_outlined),
-                      label: const Text('Admin'),
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  // ===========================================================================
+  // COMPACT COLOR-ACCENTED PARK INFORMATION TILES (Zero wasted space!)
+  // ===========================================================================
+  Widget _compactInfoRows(
+    List<HomeShortcutDefinition> items,
+    Map<String, dynamic> cfg,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Builder(
+            builder: (_) {
+              final shortcut = items[i];
+              final style = _infoRowStyle(shortcut.keyName);
+              final title = _shortcutTitle(shortcut, cfg);
+              final subtitle = _shortcutSubtitle(shortcut.keyName, cfg);
+              return Material(
+                color: style.bg,
+                borderRadius: BorderRadius.circular(15),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _openSection(shortcut),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: style.border, width: 1.2),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: style.iconBg,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            shortcut.icon,
+                            color: style.iconFg,
+                            size: 19,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: _displayText(
+                                  color: wonderlaNavy,
+                                  fontSize: 14.5,
+                                  height: 1.12,
+                                ),
+                              ),
+                              if (subtitle.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitle,
+                                  style: const TextStyle(
+                                    color: wonderlaMuted,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: style.stripe,
+                          size: 21,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ===========================================================================
+  // COMPACT PARK FOOTER (Locked to active park — no Switch Park, no Admin CMS)
+  // ===========================================================================
+  Widget _simpleParkFooter(Map<String, dynamic> cfg) {
+    final location = cfg['location']?.toString().trim() ?? '';
+    return Column(
+      children: [
+        if (location.isNotEmpty)
+          Text(
+            location,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: wonderlaMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        const SizedBox(height: 3),
+        const Text(
+          'Have a Wonder-ful day!',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: wonderlaNavy,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ===========================================================================
+  // CLEAN NON-OVERLAPPING BOTTOM NAVIGATION BAR (Wonderla.com pill style!)
+  // ===========================================================================
+  Widget _cleanBottomNavBar(Map<String, dynamic> cfg) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: wonderlaWhite,
+        border: Border(top: BorderSide(color: wonderlaBlueBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x160C1D3F),
+            blurRadius: 14,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: SizedBox(
+                height: 54,
+                child: Row(
+                  children: [
+                    // Yellow Wonderla Map CTA Pill
+                    Expanded(
+                      flex: 11,
+                      child: Material(
+                        color: wonderlaGold,
+                        borderRadius: BorderRadius.circular(13),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: const ValueKey('wonderla-dock-map'),
+                          onTap: () => _openParkMap(cfg),
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.map_rounded,
+                                color: wonderlaCobalt,
+                                size: 20,
+                              ),
+                              SizedBox(height: 1.5),
+                              Text(
+                                'Map',
+                                style: TextStyle(
+                                  color: wonderlaCobalt,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    // Royal Blue Quick Tabs: Rides | Dining | Events
+                    Expanded(
+                      flex: 30,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: wonderlaCobalt,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Row(
+                          children: [
+                            _navBarTab(
+                              key: const ValueKey('wonderla-dock-rides'),
+                              icon: LucideIcons.ferrisWheel,
+                              label: 'Rides',
+                              onTap: () => _openSectionByKey('rides'),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 24,
+                              color: wonderlaWhite.withValues(alpha: .18),
+                            ),
+                            _navBarTab(
+                              key: const ValueKey('wonderla-dock-dining'),
+                              icon: LucideIcons.utensils,
+                              label: 'Dining',
+                              onTap: () => _openSectionByKey('diningMenu'),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 24,
+                              color: wonderlaWhite.withValues(alpha: .18),
+                            ),
+                            _navBarTab(
+                              key: const ValueKey('wonderla-dock-events'),
+                              icon: Icons.celebration_rounded,
+                              label: 'Events',
+                              onTap: () => _openSectionByKey('events'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navBarTab({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) => Expanded(
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: wonderlaGold, size: 19),
+            const SizedBox(height: 1.5),
+            Text(
+              label,
+              style: const TextStyle(
+                color: wonderlaWhite,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
+
+  // ===========================================================================
+  // ROOT DIRECTORY (Internal/Admin preview when no park QR slug is opened)
+  // ===========================================================================
+  Widget _directory() => Scaffold(
+    backgroundColor: const Color(0xFFEDF1FA),
+    appBar: AppBar(
+      backgroundColor: wonderlaWhite,
+      surfaceTintColor: wonderlaWhite,
+      elevation: 1.5,
+      shadowColor: const Color(0x180C1D3F),
+      toolbarHeight: 64,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
+      ),
+      title: Image.asset(
+        'assets/images/wonderla_logo.webp',
+        height: 36,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => Text(
+          'WONDERLA',
+          style: _displayText(color: wonderlaNavy, fontSize: 18),
+        ),
+      ),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+          child: FilledButton.icon(
+            onPressed: _openAdminCms,
+            style: FilledButton.styleFrom(
+              backgroundColor: wonderlaGold,
+              foregroundColor: wonderlaCobalt,
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: const Icon(Icons.admin_panel_settings_outlined, size: 16),
+            label: Text(
+              'ADMIN CMS',
+              style: _displayText(color: wonderlaCobalt, fontSize: 11.5),
+            ),
+          ),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            children: [
+              Text(
+                'Choose your Wonderla park',
+                textAlign: TextAlign.center,
+                style: _displayText(
+                  color: wonderlaNavy,
+                  fontSize: 23,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Select a park to preview its live visitor QR guide.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: wonderlaMuted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (_loading && _parks.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Center(
+                    child: CircularProgressIndicator(color: wonderlaCobalt),
+                  ),
+                )
+              else if (_error != null && _parks.isEmpty)
+                _LoadError(message: _error!, onRetry: _loadInitial)
+              else if (_parks.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'No parks are published yet. Please check back soon.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: wonderlaNavy),
+                  ),
+                )
+              else
+                for (final p in _parks)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _directoryParkCard(p),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _directoryParkCard(Map<String, dynamic> p) {
+    final slug = p['slug']?.toString() ?? '';
+    final thumbUrl = slug.isEmpty ? '' : _imageUrl('/wonderla/parks/$slug.png');
+    return Material(
+      color: wonderlaWhite,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _loadPark(slug),
+        child: Container(
+          padding: const EdgeInsets.all(11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: wonderlaBlueBorder),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: thumbUrl.isNotEmpty
+                      ? Image.network(
+                          thumbUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _parkThumbFallback(),
+                        )
+                      : _parkThumbFallback(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p['name']?.toString() ?? '',
+                      style: _displayText(color: wonderlaNavy, fontSize: 15.5),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      p['location']?.toString() ?? '',
+                      style: const TextStyle(
+                        color: wonderlaMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: wonderlaGold,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: wonderlaCobalt,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _parkThumbFallback() => Container(
     decoration: const BoxDecoration(
@@ -1238,226 +1877,6 @@ class _VisitorHomeState extends State<VisitorHome> {
       ),
     ),
     alignment: Alignment.center,
-    child: const Icon(Icons.attractions_rounded, color: wonderlaGold, size: 28),
+    child: const Icon(Icons.attractions_rounded, color: wonderlaGold, size: 26),
   );
-}
-
-class _PressableCard extends StatefulWidget {
-  const _PressableCard({required this.child});
-  final Widget child;
-
-  @override
-  State<_PressableCard> createState() => _PressableCardState();
-}
-
-class _PressableCardState extends State<_PressableCard> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => setState(() => _pressed = true),
-    onPointerUp: (_) => setState(() => _pressed = false),
-    onPointerCancel: (_) => setState(() => _pressed = false),
-    child: AnimatedScale(
-      scale: _pressed ? 0.965 : 1.0,
-      duration: const Duration(milliseconds: 120),
-      curve: Curves.easeOut,
-      child: widget.child,
-    ),
-  );
-}
-
-class ShortcutCard extends StatelessWidget {
-  const ShortcutCard({
-    super.key,
-    required this.title,
-    required this.titleCase,
-    required this.icon,
-    required this.imageUrl,
-    required this.delay,
-    required this.compact,
-    required this.onTap,
-    this.subtitle = '',
-    this.accentGradient = const [Color(0xFFE8F0FE), Color(0xFFD6E4FF)],
-    this.accentIconColor = wonderlaCobalt,
-    this.horizontal = false,
-  });
-
-  final String title;
-  final bool titleCase;
-  final String subtitle;
-  final String imageUrl;
-  final IconData icon;
-  final int delay;
-  final bool compact;
-  final VoidCallback? onTap;
-  final List<Color> accentGradient;
-  final Color accentIconColor;
-  final bool horizontal;
-
-  String _titleCase(String value) => value
-      .split(' ')
-      .map(
-        (word) => word == '&' || word.isEmpty
-            ? word
-            : '${word[0]}${word.substring(1).toLowerCase()}',
-      )
-      .join(' ');
-
-  Widget _iconBadge({required double size, required double iconSize}) {
-    Widget fallback() => DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: accentGradient,
-        ),
-      ),
-      child: Center(child: Icon(icon, color: accentIconColor, size: iconSize)),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox.square(
-        dimension: size,
-        child: imageUrl.isEmpty
-            ? fallback()
-            : Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback(),
-              ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final displayTitle = titleCase ? _titleCase(title) : title;
-    final radius = horizontal ? 20.0 : 24.0;
-    return _PressableCard(
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .94),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withValues(alpha: .9)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x10102454),
-              blurRadius: 16,
-              offset: Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(radius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: horizontal
-                ? Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 13 : 16,
-                      vertical: compact ? 11 : 13,
-                    ),
-                    child: Row(
-                      children: [
-                        _iconBadge(size: 42, iconSize: 20),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                displayTitle,
-                                style: _displayText(
-                                  color: _navy,
-                                  fontSize: compact ? 14.5 : 15.5,
-                                  height: 1.15,
-                                  letterSpacing: -0.15,
-                                ),
-                              ),
-                              if (subtitle.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  subtitle,
-                                  style: _uiText(
-                                    color: wonderlaMuted,
-                                    fontSize: compact ? 12 : 12.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: wonderlaNavy,
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  )
-                : Padding(
-                    padding: EdgeInsets.all(compact ? 12 : 14),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _iconBadge(
-                              size: compact ? 42 : 46,
-                              iconSize: compact ? 21 : 23,
-                            ),
-                            const Spacer(),
-                            const Padding(
-                              padding: EdgeInsets.only(top: 6),
-                              child: Icon(
-                                Icons.chevron_right_rounded,
-                                color: wonderlaNavy,
-                                size: 20,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              displayTitle,
-                              style: _displayText(
-                                color: _navy,
-                                fontSize: compact ? 15.5 : 17,
-                                height: 1.15,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            if (subtitle.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(
-                                subtitle,
-                                style: _uiText(
-                                  color: wonderlaMuted,
-                                  fontSize: compact ? 12 : 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
 }

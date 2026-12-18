@@ -145,7 +145,7 @@ class WonderlaAiService {
 
         final response = await client
             .send(request)
-            .timeout(const Duration(seconds: 20));
+            .timeout(const Duration(seconds: 35));
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final lines = response.stream
               .transform(utf8.decoder)
@@ -633,6 +633,19 @@ class WonderlaAiService {
         return '• **${d['name']}** (${d['cuisine'] ?? 'Dining'})${dir.isNotEmpty ? ' — Directions: $dir' : ''}';
       }).join('\n');
       parts.add('\n**Recommended Restaurants:**\n$diningList');
+    }
+
+    final asksHours = RegExp(
+      r'(open|opening|close|closing|park hour|park timing|what time)',
+    ).hasMatch(lower);
+    if (asksHours && !asksPlan) {
+      final openTime = parkConfig['openTime']?.toString().trim() ?? '';
+      final closeTime = parkConfig['closeTime']?.toString().trim() ?? '';
+      final open = openTime.isNotEmpty ? openTime : '11:00 AM';
+      final close = closeTime.isNotEmpty ? closeTime : '6:00 PM';
+      parts.add(
+        '**${parkConfig['name'] ?? 'Wonderla'} Park Hours:**\n• **Opening time:** $open\n• **Closing time:** $close',
+      );
     }
 
     if (asksShows && !asksPlan && (waves.isNotEmpty || events.isNotEmpty)) {

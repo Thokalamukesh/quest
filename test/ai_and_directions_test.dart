@@ -301,7 +301,7 @@ void main() {
   });
 
   testWidgets(
-    'VisitorHome renders clean Bento home without hero banner and without overflow on narrow phones',
+    'VisitorHome renders wonderla.com full layout with sticky header, bottom dock, and Ask Chiku without overflow on narrow phones',
     (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
@@ -315,12 +315,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text("INDIA'S LARGEST"), findsNothing);
-      expect(find.text('AMUSEMENT PARK CHAIN!'), findsNothing);
-      expect(find.text('Explore Wonderla'), findsOneWidget);
-      expect(find.text('Search rides, food, or ask Chiku…'), findsNothing);
-      expect(find.text('Parks'), findsNothing);
-      expect(find.textContaining('Park guide updated'), findsNothing);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Wonderla Bengaluru'), findsOneWidget);
+      expect(find.text('Open Live Park Map'), findsOneWidget);
+      expect(find.text('Explore the Park'), findsOneWidget);
+      expect(find.text('SELECT YOUR WONDER PARK'), findsNothing);
+      expect(find.text('Switch Park'), findsNothing);
+      expect(find.text('Admin CMS'), findsNothing);
+      expect(find.byKey(const ValueKey('wonderla-dock-location')), findsNothing);
+      expect(find.byKey(const ValueKey('wonderla-dock-map')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wonderla-dock-rides')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wonderla-dock-dining')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wonderla-dock-events')), findsOneWidget);
+      // Ask Chiku is immediately visible as the Scaffold floatingActionButton
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(scaffold.floatingActionButton, isA<WonderlaAiFab>());
       expect(find.text('Ask Chiku'), findsOneWidget);
       expect(
         find.descendant(
@@ -442,7 +451,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Explore Wonderla'), findsOneWidget);
+      expect(find.text('Wonderla Bengaluru'), findsOneWidget);
+      expect(find.text('Open Live Park Map'), findsOneWidget);
       expect(find.text('Ask Chiku'), findsOneWidget);
     },
   );

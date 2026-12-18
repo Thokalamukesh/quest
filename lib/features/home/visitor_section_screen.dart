@@ -145,53 +145,95 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
       );
   @override
   Widget build(BuildContext context) {
+    final showMapCta = [
+      'RIDES & WATER ACTIVITIES',
+      'DINING & MENU',
+      'EVENTS',
+    ].contains(widget.title);
+
     final actions = <Widget>[
-      if (['RIDES & WATER ACTIVITIES', 'DINING & MENU'].contains(widget.title))
-        IconButton(
-          tooltip: 'Open Park Map',
-          onPressed: _openParkMap,
-          icon: const Icon(Icons.map_outlined),
+      if (showMapCta)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: FilledButton.icon(
+            onPressed: _openParkMap,
+            style: FilledButton.styleFrom(
+              backgroundColor: wonderlaGold,
+              foregroundColor: wonderlaCobalt,
+              elevation: 0,
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: const Icon(Icons.map_rounded, size: 16),
+            label: const Text(
+              'MAP',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
+            ),
+          ),
         ),
       if (widget.api.baseUrl.isNotEmpty)
         IconButton(
           tooltip: 'Refresh',
           onPressed: _loading ? null : _refresh,
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(Icons.refresh_rounded, color: wonderlaCobalt),
         ),
+      const SizedBox(width: 6),
     ];
 
     return Scaffold(
-      backgroundColor: _pale,
+      backgroundColor: const Color(0xFFEDF1FA),
       appBar: AppBar(
         backgroundColor: wonderlaWhite,
         foregroundColor: wonderlaNavy,
         surfaceTintColor: wonderlaWhite,
-        toolbarHeight: 68,
+        elevation: 2,
+        shadowColor: const Color(0x1F0C1D3F),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
+        ),
+        toolbarHeight: 62,
         title: Text(
           widget.title,
           softWrap: true,
           overflow: TextOverflow.visible,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
+          style: _displayText(
+            color: wonderlaNavy,
+            fontSize: 17,
             height: 1.15,
+            letterSpacing: -0.3,
           ),
         ),
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: wonderlaCobalt,
+          ),
         ),
-        actions: actions.isEmpty ? null : actions,
+        actions: actions,
       ),
       body: RefreshIndicator(
+        color: wonderlaCobalt,
         onRefresh: _refresh,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
-          children: [
-            if (_error != null) _notice(_error!, error: true),
-            if (_loading) const LinearProgressIndicator(color: _navy),
-            ..._content(),
-          ],
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+              children: [
+                if (_error != null) _notice(_error!, error: true),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: LinearProgressIndicator(color: wonderlaCobalt),
+                  ),
+                ..._content(),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -218,11 +260,15 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
             label: Text(tab),
             selected: _rideTab == tab,
             showCheckmark: false,
-            selectedColor: _navy,
-            backgroundColor: Colors.white,
+            selectedColor: wonderlaCobalt,
+            backgroundColor: wonderlaWhite,
+            side: BorderSide(
+              color: _rideTab == tab ? wonderlaGold : wonderlaBlueBorder,
+              width: _rideTab == tab ? 1.5 : 1,
+            ),
             labelStyle: TextStyle(
-              color: _rideTab == tab ? Colors.white : wonderlaNavy,
-              fontWeight: FontWeight.w700,
+              color: _rideTab == tab ? wonderlaWhite : wonderlaNavy,
+              fontWeight: FontWeight.w800,
             ),
             onSelected: (_) => setState(() => _rideTab = tab),
           ),
@@ -349,28 +395,28 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
       item.name,
     );
     return Card(
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 14),
+      color: wonderlaWhite,
+      margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: wonderlaBorder),
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: wonderlaBlueBorder),
       ),
       child: InkWell(
         onTap: () => _openRideSheet(item),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(11),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _thumb(
                 item.rawRide?['img']?.toString(),
-                size: 108,
+                size: 94,
                 fallbackIcon: item.icon,
                 tint: item.category.tintColor,
                 iconColor: item.category.color,
               ),
-              const SizedBox(width: 13),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,28 +605,29 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
 
     return [
       Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(20),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [wonderlaNavy, wonderlaCobalt],
+            colors: [wonderlaGold, wonderlaWarmGold],
           ),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: wonderlaCobalt.withValues(alpha: .18)),
         ),
         child: Row(
           children: [
             Container(
-              width: 50,
-              height: 50,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .14),
-                borderRadius: BorderRadius.circular(16),
+                color: wonderlaCobalt,
+                borderRadius: BorderRadius.circular(13),
               ),
-              child: const Icon(Icons.restaurant_rounded, color: wonderlaGold),
+              child: const Icon(Icons.restaurant_rounded, color: wonderlaGold, size: 22),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -588,18 +635,19 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                   const Text(
                     'A GOOD DAY NEEDS GOOD FOOD',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: wonderlaNavy,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: .35,
-                      fontSize: 16,
+                      letterSpacing: .3,
+                      fontSize: 15,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     '${outlets.length} ${outlets.length == 1 ? 'place' : 'places'} to eat around the park',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: .84),
-                      fontSize: 13,
+                    style: const TextStyle(
+                      color: wonderlaCobalt,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ],
@@ -627,11 +675,15 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
               label: Text('All dining (${outlets.length})'),
               selected: !_vegDiningOnly,
               showCheckmark: false,
-              selectedColor: wonderlaNavy,
-              backgroundColor: Colors.white,
+              selectedColor: wonderlaCobalt,
+              backgroundColor: wonderlaWhite,
+              side: BorderSide(
+                color: !_vegDiningOnly ? wonderlaGold : wonderlaBlueBorder,
+                width: !_vegDiningOnly ? 1.5 : 1,
+              ),
               labelStyle: TextStyle(
-                color: !_vegDiningOnly ? Colors.white : wonderlaNavy,
-                fontWeight: FontWeight.w700,
+                color: !_vegDiningOnly ? wonderlaWhite : wonderlaNavy,
+                fontWeight: FontWeight.w800,
                 fontSize: 12.5,
               ),
               onSelected: (_) => setState(() => _vegDiningOnly = false),
@@ -694,25 +746,25 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
       else
         for (final outlet in filteredOutlets)
           Card(
-            color: Colors.white,
-            margin: const EdgeInsets.only(bottom: 13),
+            color: wonderlaWhite,
+            margin: const EdgeInsets.only(bottom: 10),
             clipBehavior: Clip.antiAlias,
             elevation: 1,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: const BorderSide(color: wonderlaBorder),
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: wonderlaBlueBorder),
             ),
             child: InkWell(
               onTap: () => _diningDetail(outlet),
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 child: Row(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(13),
                       child: SizedBox(
-                        width: 108,
-                        height: 118,
+                        width: 96,
+                        height: 104,
                         child: outlet['img']?.toString().isNotEmpty == true
                             ? Image.network(
                                 _url(outlet['img']?.toString()),
@@ -735,15 +787,15 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
+                                color: wonderlaGold,
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Text(
                                 outlet['cuisine'].toString(),
                                 style: const TextStyle(
-                                  color: Color(0xFFB45309),
+                                  color: wonderlaCobalt,
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w900,
                                 ),
                               ),
                             ),
@@ -844,13 +896,13 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+        colors: [wonderlaYellowTint, wonderlaGold],
       ),
     ),
     alignment: Alignment.center,
     child: const Icon(
       Icons.restaurant_rounded,
-      color: Color(0xFFD97706),
+      color: wonderlaCobalt,
       size: 32,
     ),
   );
@@ -1066,7 +1118,7 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
           _wideImage(
             item['img']?.toString(),
             fallbackIcon: Icons.waves_rounded,
-            fallbackColors: const [Color(0xFF0369A1), Color(0xFF0EA5E9)],
+            fallbackColors: const [wonderlaDeepNavy, wonderlaCobalt],
             badgeText: '$duration min session',
           ),
           Padding(
@@ -1201,8 +1253,8 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
         _mediaCard(
           item,
           fallbackIcon: Icons.shield_outlined,
-          tint: const Color(0xFFE6F5EE),
-          iconColor: wonderlaSuccess,
+          tint: wonderlaBlueTint,
+          iconColor: wonderlaCobalt,
         ),
     ];
   }
@@ -1257,10 +1309,10 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: wonderlaWhite,
+                    color: wonderlaBlueTint,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.build_outlined, color: _navy),
+                  child: const Icon(Icons.build_outlined, color: wonderlaCobalt),
                 ),
                 const SizedBox(width: 11),
                 Expanded(
@@ -1343,29 +1395,27 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     Color? tint,
     Color? iconColor,
   }) => Card(
-    color: Colors.white,
-    margin: const EdgeInsets.only(bottom: 14),
+    color: wonderlaWhite,
+    margin: const EdgeInsets.only(bottom: 10),
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: wonderlaBorder),
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: wonderlaBlueBorder),
     ),
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _thumb(
             item['img']?.toString(),
-            size: 98,
+            size: 86,
             fallbackIcon:
                 fallbackIcon ??
                 (event
                     ? Icons.celebration_rounded
                     : Icons.local_activity_outlined),
-            tint:
-                tint ??
-                (event ? const Color(0xFFFFF4D6) : const Color(0xFFE8F0FE)),
-            iconColor: iconColor ?? (event ? wonderlaNavy : wonderlaCobalt),
+            tint: tint ?? (event ? wonderlaYellowTint : wonderlaBlueTint),
+            iconColor: iconColor ?? wonderlaCobalt,
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -1443,14 +1493,14 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     required IconData icon,
     String? trailing,
   }) => Card(
-    color: Colors.white,
-    margin: const EdgeInsets.only(bottom: 12),
+    color: wonderlaWhite,
+    margin: const EdgeInsets.only(bottom: 10),
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: wonderlaBorder),
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: wonderlaBlueBorder),
     ),
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1458,7 +1508,7 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
             width: 54,
             height: 54,
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F0FE),
+              color: wonderlaBlueTint,
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(icon, color: wonderlaCobalt, size: 26),
@@ -1523,7 +1573,7 @@ class _VisitorSectionScreenState extends State<VisitorSectionScreen> {
     String? path, {
     double size = 100,
     IconData fallbackIcon = Icons.local_activity_outlined,
-    Color tint = const Color(0xFFE8F0FE),
+    Color tint = wonderlaBlueTint,
     Color iconColor = wonderlaCobalt,
   }) {
     Widget fallback() => Container(
@@ -1705,18 +1755,18 @@ class _BookingCallout extends StatelessWidget {
     margin: const EdgeInsets.only(top: 12),
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: wonderlaWhite,
+      color: wonderlaYellowTint,
       borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: wonderlaNavy),
+      border: Border.all(color: wonderlaGold, width: 1.4),
     ),
     child: const Row(
       children: [
-        Icon(Icons.confirmation_number_outlined, color: _navy),
+        Icon(Icons.confirmation_number_outlined, color: wonderlaCobalt),
         SizedBox(width: 10),
         Expanded(
           child: Text(
             'Book a ride slot at park kiosks',
-            style: TextStyle(color: _navy, fontWeight: FontWeight.w800),
+            style: TextStyle(color: wonderlaNavy, fontWeight: FontWeight.w800),
           ),
         ),
       ],
@@ -1731,33 +1781,59 @@ class _LoadError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(26),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.cloud_off_outlined, color: _navy, size: 42),
-          const SizedBox(height: 12),
-          const Text(
-            'Park guide could not load',
-            style: TextStyle(
-              color: _navy,
-              fontWeight: FontWeight.w900,
-              fontSize: 20,
+      padding: const EdgeInsets.all(24),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 420),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: wonderlaWhite,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: wonderlaBlueBorder),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: const BoxDecoration(
+                color: wonderlaBlueTint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.cloud_off_outlined,
+                color: wonderlaCobalt,
+                size: 30,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: wonderlaNavy),
-          ),
-          const SizedBox(height: 15),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Try again'),
-          ),
-        ],
+            const SizedBox(height: 14),
+            const Text(
+              'Park guide could not load',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: wonderlaNavy,
+                fontWeight: FontWeight.w900,
+                fontSize: 20,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: wonderlaMuted, height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: onRetry,
+              style: FilledButton.styleFrom(
+                backgroundColor: wonderlaGold,
+                foregroundColor: wonderlaCobalt,
+              ),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
       ),
     ),
   );

@@ -26,6 +26,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     'Parks',
     'Users',
     'Google Maps settings',
+    'Chiku AI settings',
     'Site URL & QR codes',
   };
 
@@ -50,6 +51,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       ('Google Maps settings', LucideIcons.map),
     ]),
     _CmsNavGroup('ADMIN & QR', [
+      ('Chiku AI settings', LucideIcons.sparkles),
       ('Users', LucideIcons.users),
       ('Site URL & QR codes', LucideIcons.qrCode),
     ]),
@@ -69,6 +71,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     ('Ride guidelines', LucideIcons.ruler),
     ('Park map & places', LucideIcons.mapPinned),
     ('Google Maps settings', LucideIcons.map),
+    ('Chiku AI settings', LucideIcons.sparkles),
     ('Users', LucideIcons.users),
     ('Site URL & QR codes', LucideIcons.qrCode),
   ];
@@ -150,12 +153,14 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   List<Map<String, dynamic>> _parks = [];
   Map<String, dynamic>? _config;
   Map<String, dynamic>? _mapSettings;
+  Map<String, dynamic>? _aiSettings;
   String? _siteOrigin;
   List<Map<String, dynamic>> _users = [];
   String? _selectedSlug;
   String _section = 'Park overview';
   String _collectionSearch = '';
   String _mapSearch = '';
+  int _hoursVersion = 0;
   bool _loading = true;
   bool _saving = false;
   bool _dirty = false;
@@ -181,6 +186,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       _canAccess(_section) &&
       _section != 'Users' &&
       _section != 'Google Maps settings' &&
+      _section != 'Chiku AI settings' &&
       _section != 'Site URL & QR codes';
 
   @override
@@ -385,6 +391,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       _mapSearchController.clear();
     });
     if (value == 'Google Maps settings') await _loadMapSettings();
+    if (value == 'Chiku AI settings') await _loadAiSettings();
     if (value == 'Users') await _loadUsers();
     if (value == 'Site URL & QR codes') await _loadSiteOrigin();
   }
@@ -394,7 +401,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 980;
     final compact = width < 720;
-    final narrow = width < 390;
     final canPop = Navigator.canPop(context);
 
     return Scaffold(
@@ -403,68 +409,95 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         backgroundColor: wonderlaWhite,
         surfaceTintColor: wonderlaWhite,
         toolbarHeight: 66,
+        titleSpacing: compact ? 4 : NavigationToolbar.kMiddleSpacing,
         shape: const Border(bottom: BorderSide(color: wonderlaBorder)),
-        title: Row(
-          children: [
-            Image.asset(
-              'assets/images/wonderla_logo.webp',
-              width: narrow ? 92 : 114,
-              height: 40,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Text(
-                'WONDERLA',
-                style: TextStyle(
-                  color: _ink,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            if (!narrow) ...[
-              const SizedBox(width: 10),
-              const _CmsPillBadge(
-                label: 'CMS',
-                foreground: wonderlaNavy,
-                background: wonderlaGold,
-              ),
-            ],
-            if (wide && _config != null) ...[
-              const SizedBox(width: 14),
-              Container(width: 1, height: 22, color: wonderlaBorder),
-              const SizedBox(width: 14),
-              Flexible(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _config!['active'] == true
-                            ? wonderlaSuccess
-                            : wonderlaMuted,
-                      ),
+        title: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxW = constraints.maxWidth;
+            final showCmsBadge = maxW >= 152;
+            final logoMaxW = maxW < 152
+                ? (maxW - 4).clamp(48.0, 96.0)
+                : maxW < 210
+                ? (maxW - 64).clamp(56.0, 96.0)
+                : 114.0;
+            final showParkName = wide && _config != null && maxW >= 260;
+
+            return Row(
+              children: [
+                Flexible(
+                  flex: showParkName ? 0 : 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: logoMaxW,
+                      maxHeight: 40,
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        _config!['name']?.toString() ?? '',
-                        softWrap: true,
-                        overflow: TextOverflow.visible,
-                        style: const TextStyle(
-                          color: _ink,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          height: 1.15,
+                    child: Image.asset(
+                      'assets/images/wonderla_logo.webp',
+                      height: maxW < 190 ? 30 : 40,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.centerLeft,
+                      errorBuilder: (_, _, _) => const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'WONDERLA',
+                          style: TextStyle(
+                            color: _ink,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ],
+                if (showCmsBadge) ...[
+                  SizedBox(width: maxW < 190 ? 6 : 10),
+                  const _CmsPillBadge(
+                    label: 'CMS',
+                    foreground: wonderlaNavy,
+                    background: wonderlaGold,
+                  ),
+                ],
+                if (showParkName) ...[
+                  const SizedBox(width: 14),
+                  Container(width: 1, height: 22, color: wonderlaBorder),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _config!['active'] == true
+                                ? wonderlaSuccess
+                                : wonderlaMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _config!['name']?.toString() ?? '',
+                            softWrap: true,
+                            overflow: TextOverflow.visible,
+                            style: const TextStyle(
+                              color: _ink,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
         actions: [
           if (_config != null && !compact)
@@ -482,8 +515,9 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                 padding: EdgeInsets.only(right: 10),
                 child: _CmsPillBadge(
                   label: 'Unsaved changes',
-                  foreground: wonderlaWarning,
-                  background: Color(0xFFFFF8E6),
+                  foreground: wonderlaNavy,
+                  background: wonderlaYellowTint,
+                  borderColor: wonderlaGold,
                   icon: Icons.circle,
                 ),
               )
@@ -502,17 +536,18 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               child: FilledButton.icon(
                 onPressed: _saving ? null : _savePark,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _dirty ? _brandNavy : wonderlaNavy,
+                  backgroundColor: _dirty ? wonderlaGold : _brandNavy,
+                  foregroundColor: _dirty ? wonderlaNavy : wonderlaWhite,
                   minimumSize: const Size(0, 42),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
                 icon: _saving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: _dirty ? wonderlaNavy : Colors.white,
                         ),
                       )
                     : const Icon(Icons.save_outlined, size: 18),
@@ -526,17 +561,18 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               child: FilledButton.icon(
                 onPressed: _saving ? null : _savePark,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _dirty ? _brandNavy : wonderlaNavy,
+                  backgroundColor: _dirty ? wonderlaGold : _brandNavy,
+                  foregroundColor: _dirty ? wonderlaNavy : wonderlaWhite,
                   minimumSize: const Size(0, 40),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
                 icon: _saving
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: _dirty ? wonderlaNavy : Colors.white,
                         ),
                       )
                     : const Icon(Icons.save_outlined, size: 17),
@@ -625,7 +661,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               padding: const EdgeInsets.only(right: 12, left: 4),
               child: CircleAvatar(
                 radius: 18,
-                backgroundColor: const Color(0xFFEEF4FF),
+                backgroundColor: wonderlaBlueTint,
                 child: Text(
                   _userInitials,
                   style: const TextStyle(
@@ -673,22 +709,22 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   Widget _unsavedMobileBanner() => Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     decoration: const BoxDecoration(
-      color: Color(0xFFFFF8E6),
-      border: Border(bottom: BorderSide(color: Color(0xFFF6D98B))),
+      color: wonderlaYellowTint,
+      border: Border(bottom: BorderSide(color: wonderlaGold)),
     ),
     child: Row(
       children: [
         const Icon(
           Icons.edit_notifications_outlined,
           size: 18,
-          color: wonderlaWarning,
+          color: wonderlaNavy,
         ),
         const SizedBox(width: 8),
         const Expanded(
           child: Text(
             'You have unsaved park edits',
             style: TextStyle(
-              color: wonderlaWarning,
+              color: wonderlaNavy,
               fontWeight: FontWeight.w700,
               fontSize: 13,
             ),
@@ -872,7 +908,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     children: [
                       CircleAvatar(
                         radius: 17,
-                        backgroundColor: const Color(0xFFEEF4FF),
+                        backgroundColor: wonderlaBlueTint,
                         child: Text(
                           _userInitials,
                           style: const TextStyle(
@@ -1244,6 +1280,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               ScrollReveal(child: _mapPage()),
             if (_section == 'Google Maps settings')
               ScrollReveal(child: _googleMapSettings()),
+            if (_section == 'Chiku AI settings')
+              ScrollReveal(child: _chikuAiSettings()),
             if (_section == 'Users') ScrollReveal(child: _usersPage()),
             if (_section == 'Site URL & QR codes' &&
                 (_super || _permissions.isEmpty))
@@ -1270,6 +1308,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       'Manage map artwork, zones, and GPS pins for live walking directions.',
     'Google Maps settings' =>
       'Manage the Google Maps browser key used by the website map.',
+    'Chiku AI settings' =>
+      'Configure and test the Gemini API key powering live Ask Chiku answers.',
     'Users' => 'Create park editors or full-access superadmins.',
     'Site URL & QR codes' =>
       'Preview, copy, and download high-resolution QR codes for park signage.',
@@ -1322,7 +1362,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF4FF),
+                        color: wonderlaBlueTint,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
@@ -1354,6 +1394,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     _statusBadge(cfg['active'] == true),
                   ],
                 ),
@@ -1395,6 +1436,192 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       ],
                     );
                   },
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: wonderlaCream,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: wonderlaBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 18,
+                                color: _brandNavy,
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Park opening & closing hours',
+                                  style: TextStyle(
+                                    color: _ink,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          _CmsPillBadge(
+                            label: _parkHoursSummary(cfg),
+                            foreground: wonderlaSuccess,
+                            background: const Color(0xFFECF9F2),
+                            icon: Icons.access_time_filled_rounded,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final openField = KeyedSubtree(
+                            key: ValueKey(
+                              'open-${_selectedSlug ?? 'none'}-$_hoursVersion',
+                            ),
+                            child: TextFormField(
+                              key: const ValueKey('cms-open-time-field'),
+                              initialValue:
+                                  cfg['openTime']?.toString().trim().isNotEmpty ==
+                                      true
+                                  ? cfg['openTime'].toString().trim()
+                                  : '11:00 AM',
+                              onChanged: (v) => setState(() {
+                                cfg['openTime'] = v.trim();
+                                _markDirty();
+                              }),
+                              decoration: InputDecoration(
+                                labelText: 'Opening time',
+                                hintText: 'e.g. 11:00 AM',
+                                filled: true,
+                                fillColor: wonderlaWhite,
+                                isDense: true,
+                                suffixIcon: IconButton(
+                                  key: const ValueKey('cms-open-time-picker'),
+                                  tooltip: 'Pick opening time',
+                                  onPressed: () => _pickParkTime(
+                                    cfg,
+                                    'openTime',
+                                    const TimeOfDay(hour: 11, minute: 0),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.schedule_rounded,
+                                    size: 19,
+                                    color: _brandNavy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                          final closeField = KeyedSubtree(
+                            key: ValueKey(
+                              'close-${_selectedSlug ?? 'none'}-$_hoursVersion',
+                            ),
+                            child: TextFormField(
+                              key: const ValueKey('cms-close-time-field'),
+                              initialValue:
+                                  cfg['closeTime']
+                                          ?.toString()
+                                          .trim()
+                                          .isNotEmpty ==
+                                      true
+                                  ? cfg['closeTime'].toString().trim()
+                                  : '6:00 PM',
+                              onChanged: (v) => setState(() {
+                                cfg['closeTime'] = v.trim();
+                                _markDirty();
+                              }),
+                              decoration: InputDecoration(
+                                labelText: 'Closing time',
+                                hintText: 'e.g. 6:00 PM',
+                                filled: true,
+                                fillColor: wonderlaWhite,
+                                isDense: true,
+                                suffixIcon: IconButton(
+                                  key: const ValueKey('cms-close-time-picker'),
+                                  tooltip: 'Pick closing time',
+                                  onPressed: () => _pickParkTime(
+                                    cfg,
+                                    'closeTime',
+                                    const TimeOfDay(hour: 18, minute: 0),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.schedule_rounded,
+                                    size: 19,
+                                    color: _brandNavy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                          if (constraints.maxWidth >= 520) {
+                            return Row(
+                              children: [
+                                Expanded(child: openField),
+                                const SizedBox(width: 12),
+                                Expanded(child: closeField),
+                              ],
+                            );
+                          }
+                          return Column(
+                            children: [
+                              openField,
+                              const SizedBox(height: 12),
+                              closeField,
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text(
+                            'Quick presets:',
+                            style: TextStyle(
+                              color: wonderlaMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          for (final (label, open, close) in const [
+                            ('11 AM – 6 PM', '11:00 AM', '6:00 PM'),
+                            ('11 AM – 7 PM', '11:00 AM', '7:00 PM'),
+                            ('10:30 AM – 8 PM', '10:30 AM', '8:00 PM'),
+                          ])
+                            ActionChip(
+                              key: ValueKey('cms-hours-preset-$open-$close'),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: wonderlaWhite,
+                              side: const BorderSide(color: wonderlaBlueBorder),
+                              label: Text(
+                                label,
+                                style: const TextStyle(
+                                  color: _brandNavy,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () =>
+                                  _applyHoursPreset(cfg, open, close),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
                 if (_super) ...[
                   const SizedBox(height: 16),
@@ -1444,7 +1671,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF4FF),
+                        color: wonderlaBlueTint,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
@@ -1509,7 +1736,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF4FF),
+                  color: wonderlaBlueTint,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
@@ -1540,7 +1767,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         : _brandNavy,
                     background: exploreConfiguredCount == exploreFields.length
                         ? const Color(0xFFECF9F2)
-                        : const Color(0xFFEEF4FF),
+                        : wonderlaBlueTint,
                   ),
                   const SizedBox(width: 6),
                   const Icon(Icons.expand_more_rounded, color: wonderlaMuted),
@@ -1639,124 +1866,206 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   Widget _parkHeroBanner(Map<String, dynamic> cfg) {
     final active = cfg['active'] == true;
     final logoUrl = cfg['logoUrl']?.toString().trim() ?? '';
+    final quickActions = <(String, String, IconData)>[
+      if (_canAccess('Rides')) ('Rides', 'New ride', LucideIcons.ferrisWheel),
+      if (_canAccess('Live wait times'))
+        ('Live wait times', 'New wait time', LucideIcons.timer),
+      if (_canAccess('Dining & menus'))
+        ('Dining & menus', 'New outlet', LucideIcons.utensils),
+      if (_canAccess('Events')) ('Events', 'New event', LucideIcons.calendarDays),
+      if (_canAccess('Park map & places'))
+        ('Park map & places', 'New map pin', LucideIcons.mapPin),
+    ];
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [wonderlaNavy, wonderlaCobalt],
+          colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: wonderlaNavy.withValues(alpha: 0.14),
+            color: wonderlaNavy.withValues(alpha: 0.16),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stacked = constraints.maxWidth < 520;
-          final info = Row(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: wonderlaWhite,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: logoUrl.isEmpty
-                    ? const Icon(
-                        Icons.park_rounded,
-                        color: _brandNavy,
-                        size: 28,
-                      )
-                    : Image.network(
-                        _absoluteImage(logoUrl),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.park_rounded,
-                          color: _brandNavy,
-                          size: 28,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          cfg['name']?.toString().isNotEmpty == true
-                              ? cfg['name'].toString()
-                              : 'Untitled park',
-                          style: const TextStyle(
-                            color: wonderlaWhite,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked = constraints.maxWidth < 520;
+              final info = Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: wonderlaWhite,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: logoUrl.isEmpty
+                        ? const Icon(
+                            Icons.park_rounded,
+                            color: _brandNavy,
+                            size: 28,
+                          )
+                        : Image.network(
+                            _absoluteImage(logoUrl),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.park_rounded,
+                              color: _brandNavy,
+                              size: 28,
+                            ),
                           ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              cfg['name']?.toString().isNotEmpty == true
+                                  ? cfg['name'].toString()
+                                  : 'Untitled park',
+                              style: const TextStyle(
+                                color: wonderlaWhite,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            _CmsPillBadge(
+                              label: active ? 'Published' : 'Hidden',
+                              foreground: active ? wonderlaNavy : wonderlaWhite,
+                              background: active
+                                  ? wonderlaGold
+                                  : wonderlaWhite.withValues(alpha: 0.2),
+                              borderColor: Colors.transparent,
+                            ),
+                          ],
                         ),
-                        _CmsPillBadge(
-                          label: active ? 'Published' : 'Hidden',
-                          foreground: active ? wonderlaNavy : wonderlaWhite,
-                          background: active
-                              ? wonderlaGold
-                              : wonderlaWhite.withValues(alpha: 0.2),
-                          borderColor: Colors.transparent,
+                        const SizedBox(height: 4),
+                        Text(
+                          '${cfg['location'] ?? 'Location not set'} · ${_parkHoursSummary(cfg)} · /qr-code/${_selectedSlug ?? ''}',
+                          style: TextStyle(
+                            color: wonderlaWhite.withValues(alpha: 0.84),
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${cfg['location'] ?? 'Location not set'} · /qr-code/${_selectedSlug ?? ''}',
-                      style: TextStyle(
-                        color: wonderlaWhite.withValues(alpha: 0.84),
-                        fontSize: 13,
+                  ),
+                ],
+              );
+              final qrButton = FilledButton.icon(
+                onPressed: () => _showParkQr({
+                  'slug': _selectedSlug ?? '',
+                  'name': cfg['name'] ?? 'Park',
+                }),
+                style: FilledButton.styleFrom(
+                  backgroundColor: wonderlaGold,
+                  foregroundColor: wonderlaNavy,
+                  minimumSize: const Size(0, 42),
+                ),
+                icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                label: const Text('Park QR'),
+              );
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [info, const SizedBox(height: 14), qrButton],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: info),
+                  const SizedBox(width: 14),
+                  qrButton,
+                ],
+              );
+            },
+          ),
+          if (quickActions.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Divider(height: 1, color: wonderlaWhite.withValues(alpha: 0.16)),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'QUICK ADD',
+                  style: TextStyle(
+                    color: wonderlaWarmGold,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                for (final (section, label, icon) in quickActions)
+                  Material(
+                    color: wonderlaWhite.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      key: ValueKey('cms-quick-add-$section'),
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => _quickAddInSection(section),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 14, color: wonderlaGold),
+                            const SizedBox(width: 6),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                color: wonderlaWhite,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ],
-          );
-          final qrButton = FilledButton.icon(
-            onPressed: () => _showParkQr({
-              'slug': _selectedSlug ?? '',
-              'name': cfg['name'] ?? 'Park',
-            }),
-            style: FilledButton.styleFrom(
-              backgroundColor: wonderlaGold,
-              foregroundColor: wonderlaNavy,
-              minimumSize: const Size(0, 42),
+                  ),
+              ],
             ),
-            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-            label: const Text('Park QR'),
-          );
-          if (stacked) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [info, const SizedBox(height: 14), qrButton],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: info),
-              const SizedBox(width: 14),
-              qrButton,
-            ],
-          );
-        },
+          ],
+        ],
       ),
     );
+  }
+
+  Future<void> _quickAddInSection(String section) async {
+    if (_config == null || !_canAccess(section)) return;
+    await _changeSection(section);
+    if (!mounted) return;
+    if (section == 'Park map & places') {
+      final map = Map<String, dynamic>.from(
+        (_config!['parkMap'] as Map?) ?? const <String, dynamic>{},
+      );
+      await _editMapPlace(map, null);
+    } else if (_listKeys.containsKey(section)) {
+      await _editItem(_listKeys[section]!, null);
+    }
   }
 
   Widget _overviewKpiGrid(Map<String, dynamic> cfg) {
@@ -1803,7 +2112,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           '${dining.length}',
           '$totalDishes menu dishes',
           LucideIcons.utensils,
-          const Color(0xFF0E7490),
+          wonderlaCobalt,
         ),
       if (_canAccess('Events'))
         (
@@ -1811,7 +2120,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           '${events.length}',
           'Park shows & events',
           LucideIcons.calendarDays,
-          const Color(0xFF7C3AED),
+          wonderlaPeriwinkle,
         ),
       if (_canAccess('Park map & places'))
         (
@@ -1857,7 +2166,9 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             ? 3
             : 2;
         const spacing = 12.0;
-        final tileWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+        final tileWidth =
+            ((constraints.maxWidth - (spacing * (cols - 1))) / cols)
+                .floorToDouble();
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
@@ -1956,9 +2267,91 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         .where((item) => !presentKeys.contains(item.keyName))
         .toList();
 
+    final showShortestWait = _config!['showShortestWait'] == true;
+    final showUpNext = _config!['showUpNext'] == true;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Card(
+          color: wonderlaWhite,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Home live highlights',
+                  style: TextStyle(
+                    color: _ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Control whether live badges appear above the visitor home cards. Both default to OFF until enabled.',
+                  style: TextStyle(color: wonderlaMuted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                Material(
+                  color: wonderlaCream,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: wonderlaBorder),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        key: const ValueKey('cms-toggle-shortest-wait'),
+                        title: const Text(
+                          'Show "Shortest wait" pill on visitor home',
+                          style: TextStyle(
+                            color: _ink,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Displays the shortest live queue badge at the top of the visitor guide.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        value: showShortestWait,
+                        onChanged: (v) => setState(() {
+                          _config!['showShortestWait'] = v;
+                          _markDirty();
+                        }),
+                      ),
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        key: const ValueKey('cms-toggle-up-next'),
+                        title: const Text(
+                          'Show "UP NEXT" schedule banner on visitor home',
+                          style: TextStyle(
+                            color: _ink,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Highlights the next upcoming show or wave pool session.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        value: showUpNext,
+                        onChanged: (v) => setState(() {
+                          _config!['showUpNext'] = v;
+                          _markDirty();
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         Card(
           color: wonderlaWhite,
           child: Padding(
@@ -2210,7 +2603,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF4FF),
+              color: wonderlaBlueTint,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(definition.icon, color: _brandNavy, size: 18),
@@ -2337,7 +2730,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                 decoration: BoxDecoration(
                   color: isCurrent
                       ? _brandNavy
-                      : const Color(0xFFEEF4FF),
+                      : wonderlaBlueTint,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
@@ -2369,7 +2762,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                           const _CmsPillBadge(
                             label: 'Selected',
                             foreground: _brandNavy,
-                            background: Color(0xFFEEF4FF),
+                            background: wonderlaBlueTint,
                           ),
                       ],
                     ),
@@ -2433,6 +2826,32 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_section == 'Live wait times') ...[
+          Card(
+            color: wonderlaWhite,
+            margin: const EdgeInsets.only(bottom: 14),
+            child: SwitchListTile(
+              key: const ValueKey('cms-waittimes-toggle-shortest-wait'),
+              title: const Text(
+                'Show "Shortest wait" pill on visitor home',
+                style: TextStyle(
+                  color: _ink,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: const Text(
+                'Turn off to hide the Shortest wait pill on the visitor home screen while keeping live queue times available.',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: _config!['showShortestWait'] == true,
+              onChanged: (v) => setState(() {
+                _config!['showShortestWait'] = v;
+                _markDirty();
+              }),
+            ),
+          ),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
             final searchField = TextField(
@@ -2464,7 +2883,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   ? '${items.length} ${items.length == 1 ? 'item' : 'items'}'
                   : '${filtered.length} of ${items.length}',
               foreground: _brandNavy,
-              background: const Color(0xFFEEF4FF),
+              background: wonderlaBlueTint,
             );
             if (constraints.maxWidth >= 620) {
               return Row(
@@ -2567,6 +2986,54 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   ) {
     final badges = _itemMetadataBadges(item);
     final subtitle = _itemDescription(item);
+    final actionButtons = <Widget>[
+      if (configKey == 'liveWaitTimes') ...[
+        _waitStepButton(
+          label: '-5m',
+          tooltip: 'Decrease wait by 5 min',
+          onTap: () => _adjustWaitTime(index, -5),
+        ),
+        _waitStepButton(
+          label: '+5m',
+          tooltip: 'Increase wait by 5 min',
+          onTap: () => _adjustWaitTime(index, 5),
+        ),
+      ],
+      IconButton(
+        tooltip: 'Duplicate',
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        onPressed: () => _duplicateCollectionItem(configKey, index),
+        icon: const Icon(
+          Icons.copy_all_outlined,
+          size: 19,
+          color: wonderlaMuted,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Edit',
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        onPressed: () => _editItem(configKey, index),
+        icon: const Icon(
+          Icons.edit_outlined,
+          size: 20,
+          color: _brandNavy,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Delete',
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        onPressed: () => _deleteCollectionItem(configKey, index),
+        icon: const Icon(
+          Icons.delete_outline_rounded,
+          size: 20,
+          color: wonderlaFlagRed,
+        ),
+      ),
+    ];
+
     return Card(
       color: wonderlaWhite,
       child: InkWell(
@@ -2574,72 +3041,70 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         onTap: () => _editItem(configKey, index),
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stackActions = constraints.maxWidth < 500;
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _thumbnail(item['img']?.toString()),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _itemTitle(item),
-                          style: const TextStyle(
-                            color: _ink,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            style: const TextStyle(
-                              color: wonderlaMuted,
-                              fontSize: 13,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 4),
                   Row(
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        tooltip: 'Edit',
-                        onPressed: () => _editItem(configKey, index),
-                        icon: const Icon(
-                          Icons.edit_outlined,
-                          size: 20,
-                          color: _brandNavy,
+                      _thumbnail(item['img']?.toString()),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _itemTitle(item),
+                              style: const TextStyle(
+                                color: _ink,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            if (subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitle,
+                                style: const TextStyle(
+                                  color: wonderlaMuted,
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        onPressed: () =>
-                            _deleteCollectionItem(configKey, index),
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                          color: wonderlaFlagRed,
+                      if (!stackActions) ...[
+                        const SizedBox(width: 6),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: actionButtons,
                         ),
-                      ),
+                      ],
                     ],
                   ),
+                  if (badges.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 6, runSpacing: 6, children: badges),
+                  ],
+                  if (stackActions) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: actionButtons,
+                    ),
+                  ],
                 ],
-              ),
-              if (badges.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(spacing: 6, runSpacing: 6, children: badges),
-              ],
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -2661,7 +3126,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         bg = const Color(0xFFECF9F2);
       } else if (mins <= 35) {
         fg = wonderlaWarning;
-        bg = const Color(0xFFFFF8E6);
+        bg = wonderlaYellowTint;
       } else {
         fg = wonderlaFlagRed;
         bg = const Color(0xFFFDF0F2);
@@ -2681,7 +3146,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         const _CmsPillBadge(
           label: 'Kiosk booking',
           foreground: _brandNavy,
-          background: Color(0xFFEEF4FF),
+          background: wonderlaBlueTint,
           icon: Icons.confirmation_number_outlined,
         ),
       );
@@ -2705,8 +3170,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         badges.add(
           _CmsPillBadge(
             label: cuisine,
-            foreground: const Color(0xFF0E7490),
-            background: const Color(0xFFECFEFF),
+            foreground: _brandNavy,
+            background: wonderlaBlueTint,
           ),
         );
       }
@@ -2742,7 +3207,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           _CmsPillBadge(
             label: '$duration min',
             foreground: _brandNavy,
-            background: const Color(0xFFEEF4FF),
+            background: wonderlaBlueTint,
             icon: Icons.timelapse_rounded,
           ),
         );
@@ -2766,7 +3231,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         _CmsPillBadge(
           label: 'Serviced ${item['lastService']}',
           foreground: _brandNavy,
-          background: const Color(0xFFEEF4FF),
+          background: wonderlaBlueTint,
           icon: Icons.calendar_today_outlined,
         ),
       );
@@ -2778,7 +3243,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         _CmsPillBadge(
           label: 'Min height: ${item['minHeight']}',
           foreground: wonderlaWarning,
-          background: const Color(0xFFFFF8E6),
+          background: wonderlaYellowTint,
           icon: Icons.height_rounded,
         ),
       );
@@ -2846,7 +3311,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             _CmsPillBadge(
               label: '${places.length} map places',
               foreground: _brandNavy,
-              background: const Color(0xFFEEF4FF),
+              background: wonderlaBlueTint,
               icon: Icons.place_outlined,
             ),
             _CmsPillBadge(
@@ -2858,7 +3323,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               background:
                   places.isNotEmpty && gpsReadyCount == places.length
                   ? const Color(0xFFECF9F2)
-                  : const Color(0xFFFFF8E6),
+                  : wonderlaYellowTint,
               icon: Icons.directions_walk_rounded,
             ),
             _CmsPillBadge(
@@ -3055,7 +3520,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF4FF),
+                      color: wonderlaBlueTint,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
@@ -3156,7 +3621,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     decoration: BoxDecoration(
                       color: gpsReady
                           ? const Color(0xFFECF9F2)
-                          : const Color(0xFFEEF4FF),
+                          : wonderlaBlueTint,
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: Icon(
@@ -3181,7 +3646,26 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Duplicate place',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: () => _duplicateMapPlace(map, places, index),
+                    icon: const Icon(
+                      Icons.copy_all_outlined,
+                      size: 19,
+                      color: wonderlaMuted,
+                    ),
+                  ),
+                  IconButton(
                     tooltip: 'Edit place',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     onPressed: () => _editMapPlace(map, index),
                     icon: const Icon(
                       Icons.edit_outlined,
@@ -3191,6 +3675,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   ),
                   IconButton(
                     tooltip: 'Delete place',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     onPressed: () => _deleteMapEntry(
                       map: map,
                       items: places,
@@ -3216,7 +3705,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         ? place['category'].toString()
                         : 'Place',
                     foreground: _brandNavy,
-                    background: const Color(0xFFEEF4FF),
+                    background: wonderlaBlueTint,
                   ),
                   _CmsPillBadge(
                     label: 'X ${place['x'] ?? 0}% · Y ${place['y'] ?? 0}%',
@@ -3230,7 +3719,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                     foreground: gpsReady ? wonderlaSuccess : wonderlaWarning,
                     background: gpsReady
                         ? const Color(0xFFECF9F2)
-                        : const Color(0xFFFFF8E6),
+                        : wonderlaYellowTint,
                     icon: gpsReady
                         ? Icons.check_circle_outline_rounded
                         : Icons.info_outline_rounded,
@@ -3259,6 +3748,21 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     onSaved: () async {
       await _loadMapSettings();
     },
+  );
+
+  Future<void> _loadAiSettings() async {
+    try {
+      _aiSettings = await widget.api.aiSettings();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Widget _chikuAiSettings() => _ChikuAiSettingsCard(
+    api: widget.api,
+    settings: _aiSettings,
+    onUpdated: _loadAiSettings,
   );
 
   Widget _usersPage() => _UsersManager(
@@ -3429,23 +3933,144 @@ class _AdminDashboardState extends State<_AdminDashboard> {
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= 780) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 280, child: qrPreviewCard),
-              const SizedBox(width: 18),
-              Expanded(child: detailsCard),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [qrPreviewCard, const SizedBox(height: 16), detailsCard],
-        );
-      },
+    final allLocationsCard = Card(
+      color: wonderlaWhite,
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'All park QR links',
+              style: TextStyle(
+                color: _ink,
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Each location QR opens only that park with its own rides, map, dining, opening hours, and Ask Chiku AI.',
+              style: TextStyle(color: wonderlaMuted, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            for (final p in _parks)
+              Builder(
+                builder: (context) {
+                  final pSlug = p['slug']?.toString() ?? '';
+                  final pName = p['name']?.toString() ?? pSlug;
+                  final pUrl = '$origin/qr-code/$pSlug';
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pSlug == slug ? wonderlaBlueTint : wonderlaCream,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: pSlug == slug
+                            ? wonderlaCobalt
+                            : wonderlaBorder,
+                      ),
+                    ),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              pName,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              pUrl,
+                              style: const TextStyle(
+                                color: _brandNavy,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => _copyUrl(pUrl),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.copy_rounded, size: 15),
+                              label: const Text('Copy'),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () => _downloadParkQrPng(pUrl, pSlug),
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: wonderlaGold,
+                                foregroundColor: wonderlaNavy,
+                              ),
+                              icon: const Icon(
+                                Icons.download_rounded,
+                                size: 15,
+                              ),
+                              label: const Text('PNG'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 780) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 280, child: qrPreviewCard),
+                  const SizedBox(width: 18),
+                  Expanded(child: detailsCard),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                qrPreviewCard,
+                const SizedBox(height: 16),
+                detailsCard,
+              ],
+            );
+          },
+        ),
+        if (_parks.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          allLocationsCard,
+        ],
+      ],
     );
   }
 
@@ -3565,17 +4190,37 @@ class _AdminDashboardState extends State<_AdminDashboard> {
 
   Future<String> _resolveSiteOrigin() async {
     if (_siteOrigin != null) return _siteOrigin!;
+    final webOrigin =
+        kIsWeb &&
+            Uri.base.hasAuthority &&
+            {'http', 'https'}.contains(Uri.base.scheme)
+        ? Uri.base.origin
+        : null;
     try {
       final value = await widget.api.siteUrl();
       final uri = Uri.tryParse(value['origin']?.toString() ?? '');
       if (uri != null &&
           uri.hasAuthority &&
           {'http', 'https'}.contains(uri.scheme)) {
-        _siteOrigin = uri.origin;
+        // When CMS runs on a separate Flutter Web host (e.g. Vercel frontend)
+        // and the backend returns its own API host, keep the Flutter Web origin
+        // so scanned QR codes open the visitor guide directly.
+        if (webOrigin != null &&
+            webOrigin.startsWith('https://') &&
+            uri.origin == widget.api.baseUrl &&
+            webOrigin != widget.api.baseUrl) {
+          _siteOrigin = webOrigin;
+        } else {
+          _siteOrigin = uri.origin;
+        }
         return _siteOrigin!;
       }
     } catch (_) {
-      // Fall back to the configured API host when site metadata is unavailable.
+      // Fall back to the web or API origin when site metadata is unavailable.
+    }
+    if (webOrigin != null && webOrigin.startsWith('https://')) {
+      _siteOrigin = webOrigin;
+      return _siteOrigin!;
     }
     return widget.api.baseUrl;
   }
@@ -3626,6 +4271,110 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     }
+  }
+
+  Widget _waitStepButton({
+    required String label,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) => Tooltip(
+    message: tooltip,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: wonderlaBlueTint,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: wonderlaBlueBorder),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: _brandNavy,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  void _adjustWaitTime(int index, int delta) {
+    final rawItems = _config?['liveWaitTimes'] as List?;
+    if (rawItems == null || index < 0 || index >= rawItems.length) return;
+    final items = rawItems
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (index >= items.length) return;
+    final current = num.tryParse('${items[index]['time']}')?.round() ?? 0;
+    final next = (current + delta).clamp(0, 240);
+    setState(() {
+      items[index]['time'] = next;
+      _config!['liveWaitTimes'] = items;
+      _markDirty();
+    });
+  }
+
+  Map<String, dynamic> _cloneRecord(Map<String, dynamic> source) {
+    final copy = Map<String, dynamic>.from(source);
+    if (copy['tags'] is List) {
+      copy['tags'] = List<String>.from(
+        (copy['tags'] as List).map((e) => e.toString()),
+      );
+    }
+    if (copy['timeSlot'] is List) {
+      copy['timeSlot'] = List<String>.from(
+        (copy['timeSlot'] as List).map((e) => e.toString()),
+      );
+    }
+    if (copy['items'] is List) {
+      copy['items'] = (copy['items'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    for (final nameKey in const ['title', 'name', 'ride']) {
+      final value = copy[nameKey]?.toString().trim() ?? '';
+      if (value.isNotEmpty) {
+        copy[nameKey] = '$value (Copy)';
+        break;
+      }
+    }
+    return copy;
+  }
+
+  void _duplicateCollectionItem(String key, int index) {
+    final rawItems = _config?[key] as List?;
+    if (rawItems == null || index < 0 || index >= rawItems.length) return;
+    final items = rawItems
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (index >= items.length) return;
+    setState(() {
+      items.insert(index + 1, _cloneRecord(items[index]));
+      _config![key] = items;
+      _markDirty();
+      _notice = 'Duplicated item — tap Edit to customize, then Save changes.';
+    });
+  }
+
+  void _duplicateMapPlace(
+    Map<String, dynamic> map,
+    List<Map<String, dynamic>> places,
+    int index,
+  ) {
+    if (index < 0 || index >= places.length) return;
+    setState(() {
+      places.insert(index + 1, _cloneRecord(places[index]));
+      map['places'] = places;
+      _config!['parkMap'] = map;
+      _markDirty();
+      _notice = 'Duplicated map place — tap Edit to adjust position & save.';
+    });
   }
 
   Future<void> _deleteCollectionItem(String key, int index) async {
@@ -3908,7 +4657,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         FilledButton.tonalIcon(
           onPressed: add,
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFEEF4FF),
+            backgroundColor: wonderlaBlueTint,
             foregroundColor: _brandNavy,
             minimumSize: const Size(0, 40),
           ),
@@ -3932,6 +4681,71 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     onChanged: changed,
     decoration: InputDecoration(labelText: label, isDense: true),
   );
+
+  String _parkHoursSummary(Map<String, dynamic> cfg) {
+    final open = cfg['openTime']?.toString().trim() ?? '';
+    final close = cfg['closeTime']?.toString().trim() ?? '';
+    if (open.isNotEmpty && close.isNotEmpty) return 'Open $open – $close';
+    if (open.isNotEmpty) return 'Opens $open';
+    if (close.isNotEmpty) return 'Open till $close';
+    return 'Open 11:00 AM – 6:00 PM';
+  }
+
+  TimeOfDay _parseTimeOfDay(String raw, TimeOfDay fallback) {
+    final m = RegExp(
+      r'^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*$',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (m == null) return fallback;
+    var hour = int.tryParse(m.group(1)!) ?? fallback.hour;
+    final minute = int.tryParse(m.group(2) ?? '0') ?? 0;
+    final period = m.group(3)?.toUpperCase();
+    if (period == 'PM' && hour < 12) hour += 12;
+    if (period == 'AM' && hour == 12) hour = 0;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return fallback;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  String _formatTimeOfDay(TimeOfDay time) {
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    final hour12 = time.hour % 12 == 0 ? 12 : time.hour % 12;
+    final min = time.minute.toString().padLeft(2, '0');
+    return '$hour12:$min $period';
+  }
+
+  Future<void> _pickParkTime(
+    Map<String, dynamic> cfg,
+    String fieldKey,
+    TimeOfDay fallback,
+  ) async {
+    final initial = _parseTimeOfDay(
+      cfg[fieldKey]?.toString() ?? '',
+      fallback,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      cfg[fieldKey] = _formatTimeOfDay(picked);
+      _hoursVersion++;
+      _markDirty();
+    });
+  }
+
+  void _applyHoursPreset(
+    Map<String, dynamic> cfg,
+    String open,
+    String close,
+  ) {
+    setState(() {
+      cfg['openTime'] = open;
+      cfg['closeTime'] = close;
+      _hoursVersion++;
+      _markDirty();
+    });
+  }
 
   Widget _statusBadge(bool active) => _CmsPillBadge(
     label: active ? 'Published' : 'Hidden',

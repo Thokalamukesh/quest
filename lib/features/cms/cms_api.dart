@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,7 +8,15 @@ import 'package:http_parser/http_parser.dart';
 
 import 'cms_http_client.dart';
 
-final _httpClient = createCmsHttpClient();
+http.Client _httpClient = createCmsHttpClient();
+
+void _resetHttpClient() {
+  if (kIsWeb) return;
+  try {
+    _httpClient.close();
+  } catch (_) {}
+  _httpClient = createCmsHttpClient();
+}
 
 /// Flutter client for the existing Next.js QR admin API. Set API_BASE_URL to
 /// the backend origin when it is not available on the current web host.
@@ -15,6 +24,10 @@ class CmsApi {
   CmsApi({String? baseUrl}) : _baseUrl = baseUrl ?? _configuredBaseUrl();
 
   static const _definedBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const _defaultProductionBaseUrl = 'https://quest-backend.vercel.app';
+  static const _requestTimeout = Duration(seconds: 20);
+  static const _uploadTimeout = Duration(seconds: 60);
+
   static String _configuredBaseUrl() {
     final override = _definedBaseUrl.trim();
     if (override.isNotEmpty) {
@@ -25,12 +38,14 @@ class CmsApi {
         return 'http://localhost:3000';
       }
       if (Uri.base.host.endsWith('.vercel.app')) {
-        return 'https://quest-backend.vercel.app';
+        return _defaultProductionBaseUrl;
       }
       // Production deployments can serve the API from the same origin.
       return Uri.base.origin;
     }
-    return _definedBaseUrl;
+    // Native Android/iOS/desktop builds default to the production backend
+    // unless overridden with --dart-define=API_BASE_URL=...
+    return _defaultProductionBaseUrl;
   }
 
   String _baseUrl;
@@ -68,20 +83,46 @@ class CmsApi {
       ..._headers,
       if (body != null) 'Content-Type': 'application/json',
     };
-    final request = http.Request(method, _uri(path))..headers.addAll(headers);
-    if (body != null) request.body = jsonEncode(body);
-    final response = await _httpClient.send(request);
-    final result = await http.Response.fromStream(response);
-    final data = _decodeJsonObject(result.body);
-    _saveCookie(result.headers);
-    if (result.statusCode < 200 ||
-        result.statusCode >= 300 ||
-        data['ok'] == false) {
-      throw CmsApiException(
-        data['error']?.toString() ?? 'Request failed (${result.statusCode}).',
-      );
+    final encodedBody = body != null ? jsonEncode(body) : null;
+    final maxAttempts = method == 'GET' ? 2 : 1;
+
+    Object? lastError;
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        final request = http.Request(method, _uri(path))
+          ..headers.addAll(headers);
+        if (encodedBody != null) request.body = encodedBody;
+        final response = await _httpClient
+            .send(request)
+            .timeout(_requestTimeout);
+        final result = await http.Response.fromStream(
+          response,
+        ).timeout(_requestTimeout);
+        final data = _decodeJsonObject(result.body);
+        _saveCookie(result.headers);
+        if (result.statusCode < 200 ||
+            result.statusCode >= 300 ||
+            data['ok'] == false) {
+          throw CmsApiException(
+            data['error']?.toString() ??
+                'Request failed (${result.statusCode}).',
+          );
+        }
+        return data;
+      } on CmsApiException {
+        rethrow;
+      } catch (error) {
+        lastError = error;
+        // On Android/mobile, stale keep-alive sockets often close mid-request.
+        // Reset the HTTP client pool and retry once cleanly.
+        _resetHttpClient();
+        if (attempt + 1 < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+      }
     }
-    return data;
+    throw lastError ?? const CmsApiException('Network connection interrupted.');
   }
 
   void _saveCookie(Map<String, String> headers) {
@@ -89,9 +130,14 @@ class CmsApi {
       return; // Browser sends its HttpOnly same-origin cookie automatically.
     }
     final value = headers['set-cookie'];
-    if (value == null) return;
-    final pair = value.split(';').first;
-    if (pair.startsWith('qr_admin_session=')) _cookie = pair;
+    if (value == null || value.isEmpty) return;
+    final match = RegExp(
+      r'(?:^|,\s*)(qr_admin_session=[^;,\s]+)',
+    ).firstMatch(value);
+    if (match != null) {
+      final sessionPair = match.group(1)!;
+      _cookie = sessionPair == 'qr_admin_session=' ? null : sessionPair;
+    }
   }
 
   Future<Map<String, dynamic>> login(String username, String password) async =>
@@ -160,6 +206,12 @@ class CmsApi {
     await _json('/map-settings', method: 'PUT', body: {'apiKey': apiKey});
   }
 
+  Future<Map<String, dynamic>> aiSettings() async => _json('/ai-settings');
+  Future<Map<String, dynamic>> saveAiSettings(String apiKey) async =>
+      _json('/ai-settings', method: 'PUT', body: {'apiKey': apiKey});
+  Future<Map<String, dynamic>> testAiSettings() async =>
+      _json('/ai-settings', method: 'POST', body: {'action': 'test'});
+
   Future<Map<String, dynamic>> siteUrl() async => _json('/site-url');
 
   Future<String> uploadImage(String parkSlug, XFile file) async {
@@ -227,8 +279,10 @@ class CmsApi {
               contentType: MediaType.parse(type),
             ),
           );
-    final streamed = await _httpClient.send(request);
-    final response = await http.Response.fromStream(streamed);
+    final streamed = await _httpClient.send(request).timeout(_uploadTimeout);
+    final response = await http.Response.fromStream(
+      streamed,
+    ).timeout(_uploadTimeout);
     final data = _decodeJsonObject(response.body);
     if (response.statusCode < 200 ||
         response.statusCode >= 300 ||

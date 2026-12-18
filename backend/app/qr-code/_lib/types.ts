@@ -119,6 +119,8 @@ export interface ParkConfig {
   slug: string; // url id, e.g. "bengaluru"
   name: string; // "Wonderla Bengaluru"
   location: string; // "Bengaluru, Karnataka"
+  openTime?: string; // e.g. "11:00 AM"
+  closeTime?: string; // e.g. "6:00 PM"
   active: boolean; // show in public park index
   logoUrl?: string; // header logo image; empty => text wordmark
   heroImageUrl?: string; // optional landing banner, kept separate from the interactive park map
@@ -135,6 +137,8 @@ export interface ParkConfig {
   homeShortcuts?: HomeShortcutSetting[];
   homeCardLabels?: Record<string, string>;
   homeCardVisibility?: Record<string, boolean>;
+  showShortestWait?: boolean;
+  showUpNext?: boolean;
   landingIcons?: LandingIcons;
   rides: MediaItem[];
   events: EventItem[];

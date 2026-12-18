@@ -168,7 +168,7 @@ class ParkPlaceDetailSheet extends StatelessWidget {
                                           icon: Icons.directions_walk_rounded,
                                           label: distanceLabel!,
                                           color: wonderlaCobalt,
-                                          tint: const Color(0xFFE8F0FE),
+                                          tint: wonderlaBlueTint,
                                         ),
                                     ],
                                   ),
@@ -295,10 +295,10 @@ class ParkPlaceDetailSheet extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEEF4FF),
+                              color: wonderlaBlueTint,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: const Color(0xFFC8DAFA),
+                                color: wonderlaBlueBorder,
                               ),
                             ),
                             child: Row(
@@ -762,16 +762,16 @@ class _WaterSessionsCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFE6F6FE),
+        color: wonderlaBlueTint,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFBAE6FD)),
+        border: Border.all(color: wonderlaBlueBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.waves_rounded, color: Color(0xFF0284C7), size: 18),
+              const Icon(Icons.waves_rounded, color: wonderlaCobalt, size: 18),
               const SizedBox(width: 7),
               Text(
                 durationMinutes != null
@@ -841,7 +841,7 @@ class _MenuPreviewCard extends StatelessWidget {
               const Icon(
                 Icons.restaurant_menu_rounded,
                 size: 17,
-                color: Color(0xFFD97706),
+                color: wonderlaCobalt,
               ),
               const SizedBox(width: 7),
               Expanded(

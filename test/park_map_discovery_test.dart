@@ -381,22 +381,50 @@ void main() {
   );
 
   testWidgets(
-    'VisitorHome shows Up Next schedule highlight with uploaded image and bold card text',
+    'VisitorHome hides Shortest wait & Up Next by default and shows them when enabled in CMS',
     (tester) async {
-      final config = _sampleParkConfig();
-      ((config['waveRainDance'] as List).first as Map)['img'] =
+      final defaultConfig = _sampleParkConfig();
+      ((defaultConfig['waveRainDance'] as List).first as Map)['img'] =
           'https://example.com/wave-pool.jpg';
 
+      // Default OFF (showShortestWait & showUpNext absent/false)
       await tester.pumpWidget(
         MaterialApp(
-          home: VisitorHome(initialPark: config),
+          home: VisitorHome(initialPark: defaultConfig),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
+      expect(find.text('UP NEXT'), findsNothing);
+      expect(find.text('Shortest wait: Lazy River · 10m'), findsNothing);
+
+      final shortcutText = tester.widget<Text>(find.text('Park Map').first);
+      expect(shortcutText.style?.fontWeight, FontWeight.w900);
+
+      // Enabled in CMS -> both Up Next banner & Shortest wait pill appear
+      final enabledConfig = _sampleParkConfig()
+        ..['openTime'] = '10:30 AM'
+        ..['closeTime'] = '7:30 PM'
+        ..['showUpNext'] = true
+        ..['showShortestWait'] = true;
+      ((enabledConfig['waveRainDance'] as List).first as Map)['img'] =
+          'https://example.com/wave-pool.jpg';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VisitorHome(
+            key: const ValueKey('visitor-home-live-enabled'),
+            initialPark: enabledConfig,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Open 10:30 AM – 7:30 PM'), findsOneWidget);
       expect(find.text('UP NEXT'), findsOneWidget);
-      expect(find.text('Wave Pool'), findsOneWidget);
+      expect(find.text('Wave Pool'), findsWidgets);
       expect(find.text('Shortest wait: Lazy River · 10m'), findsOneWidget);
 
       final upNextImages = tester.widgetList<Image>(find.byType(Image)).where((
@@ -408,10 +436,7 @@ void main() {
       });
       expect(upNextImages, isNotEmpty);
 
-      final shortcutText = tester.widget<Text>(find.text('Park Map'));
-      expect(shortcutText.style?.fontWeight, FontWeight.w900);
-
-      final upNextTitle = tester.widget<Text>(find.text('Wave Pool'));
+      final upNextTitle = tester.widget<Text>(find.text('Wave Pool').first);
       expect(upNextTitle.style?.fontWeight, FontWeight.w900);
     },
   );
@@ -601,4 +626,49 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('parseParkSlugFromUri and isAdminRouteUri handle all QR URL formats', () {
+    expect(
+      parseParkSlugFromUri(
+        Uri.parse('https://wonderla.vercel.app/qr-code/bengaluru'),
+      ),
+      'bengaluru',
+    );
+    expect(
+      parseParkSlugFromUri(
+        Uri.parse('https://wonderla.vercel.app/qr-code/Kochi/'),
+      ),
+      'kochi',
+    );
+    expect(
+      parseParkSlugFromUri(
+        Uri.parse('https://wonderla.vercel.app/#/qr-code/hyderabad'),
+      ),
+      'hyderabad',
+    );
+    expect(
+      parseParkSlugFromUri(
+        Uri.parse('https://wonderla.vercel.app/?park=bhubaneswar'),
+      ),
+      'bhubaneswar',
+    );
+    expect(
+      parseParkSlugFromUri(Uri.parse('https://wonderla.vercel.app/chennai')),
+      'chennai',
+    );
+    expect(
+      isAdminRouteUri(Uri.parse('https://wonderla.vercel.app/admin')),
+      isTrue,
+    );
+    expect(
+      isAdminRouteUri(Uri.parse('https://wonderla.vercel.app/qr-code/admin')),
+      isTrue,
+    );
+    expect(
+      parseParkSlugFromUri(
+        Uri.parse('https://wonderla.vercel.app/qr-code/admin'),
+      ),
+      isNull,
+    );
+  });
 }

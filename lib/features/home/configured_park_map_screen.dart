@@ -1583,7 +1583,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [wonderlaNavy, wonderlaCobalt],
+        colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
       ),
       borderRadius: BorderRadius.circular(16),
     ),
@@ -1658,7 +1658,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       item.name,
     );
     return Material(
-      color: selected ? const Color(0xFFF0F5FF) : Colors.white,
+      color: selected ? wonderlaBlueTint : Colors.white,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: () => _onSelectItem(item),
@@ -1966,7 +1966,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [wonderlaNavy, wonderlaCobalt],
+              colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
             ),
             borderRadius: BorderRadius.circular(18),
           ),
@@ -2120,15 +2120,15 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
               color: _arrived
                   ? const Color(0xFFECFDF5)
                   : _rerouting
-                  ? const Color(0xFFFFF8E6)
-                  : const Color(0xFFE8F0FE),
+                  ? wonderlaYellowTint
+                  : wonderlaBlueTint,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: _arrived
                     ? const Color(0xFFA7F3D0)
                     : _rerouting
-                    ? const Color(0xFFFDE68A)
-                    : const Color(0xFFBFDBFE),
+                    ? wonderlaGold
+                    : wonderlaBlueBorder,
               ),
             ),
             child: Row(
@@ -2173,8 +2173,9 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F0FE),
+              color: wonderlaBlueTint,
               borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: wonderlaBlueBorder.withValues(alpha: .55)),
             ),
             child: Row(
               children: [

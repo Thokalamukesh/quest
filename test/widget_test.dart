@@ -38,22 +38,24 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Explore Wonderla'), findsOneWidget);
-    expect(find.text('Rides'), findsOneWidget);
-    expect(find.text('Events'), findsOneWidget);
-    expect(find.text('Rides & Events'), findsNothing);
-    expect(find.text('Live Wait Times'), findsNothing);
-    expect(find.text('Wave Pool & Rain Dance'), findsNothing);
-    await tester.ensureVisible(find.text('Events'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Events'));
+    expect(find.text('Wonderla Demo'), findsOneWidget);
+    expect(find.text('Explore the Park'), findsOneWidget);
+    expect(find.text('Open Live Park Map'), findsOneWidget);
+    expect(find.text('SELECT YOUR WONDER PARK'), findsNothing);
+    expect(find.text('Switch Park'), findsNothing);
+    expect(find.text('Admin CMS'), findsNothing);
+    expect(find.byKey(const ValueKey('wonderla-dock-map')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wonderla-dock-rides')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wonderla-dock-dining')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wonderla-dock-events')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('wonderla-dock-events')));
     await tester.pumpAndSettle();
     expect(find.text('DEMO SHOW'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Park Map'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Park Map'));
+
+    await tester.tap(find.byKey(const ValueKey('wonderla-open-map-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Demo Ride'), findsOneWidget);

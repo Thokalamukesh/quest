@@ -308,7 +308,7 @@ class _UsersManagerState extends State<_UsersManager> {
               _CmsPillBadge(
                 label: '${widget.users.length} users',
                 foreground: _brandNavy,
-                background: const Color(0xFFEEF4FF),
+                background: wonderlaBlueTint,
               ),
             ],
           ),
@@ -386,7 +386,7 @@ class _UsersManagerState extends State<_UsersManager> {
                       foreground: isSuper ? wonderlaNavy : _brandNavy,
                       background: isSuper
                           ? wonderlaGold.withValues(alpha: 0.35)
-                          : const Color(0xFFEEF4FF),
+                          : wonderlaBlueTint,
                     ),
                     if (isMe)
                       const _CmsPillBadge(
@@ -440,7 +440,7 @@ class _UsersManagerState extends State<_UsersManager> {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEEF4FF),
+                    color: wonderlaBlueTint,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(

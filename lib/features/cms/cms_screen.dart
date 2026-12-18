@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' show ImageByteFormat, PointerDeviceKind;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:image_picker/image_picker.dart';
@@ -34,6 +35,49 @@ bool _hasValidMapCoordinates(Map<String, dynamic> place) {
       latitude <= 90 &&
       longitude >= -180 &&
       longitude <= 180;
+}
+
+/// Extracts `(lat, lng)` from raw coordinate strings (`12.8343, 77.4010`) or
+/// common Google Maps / OpenStreetMap links (`@lat,lng`, `q=lat,lng`,
+/// `destination=lat,lng`, `ll=lat,lng`, `!3dlat!4dlng`).
+(double, double)? _extractLatLngFromText(String raw) {
+  final input = raw.trim();
+  if (input.isEmpty) return null;
+
+  (double, double)? validate(String? latText, String? lngText) {
+    final lat = double.tryParse(latText ?? '');
+    final lng = double.tryParse(lngText ?? '');
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180) {
+      return null;
+    }
+    return (lat, lng);
+  }
+
+  final decoded = Uri.decodeFull(input);
+  final patterns = <RegExp>[
+    RegExp(r'!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)'),
+    RegExp(r'@(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)'),
+    RegExp(
+      r'(?:destination|query|q|ll|center|mlat)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)',
+      caseSensitive: false,
+    ),
+    RegExp(r'(-?\d{1,2}\.\d+)\s*[,/\s]+\s*(-?\d{1,3}\.\d+)'),
+  ];
+  for (final pattern in patterns) {
+    final match = pattern.firstMatch(decoded);
+    if (match != null) {
+      final parsed = validate(match.group(1), match.group(2));
+      if (parsed != null) return parsed;
+    }
+  }
+  return null;
 }
 
 class CmsScreen extends StatefulWidget {
@@ -171,9 +215,9 @@ class _CmsAlertBanner extends StatelessWidget {
         Icons.check_circle_rounded,
       ),
       _CmsBannerTone.warning => (
-        const Color(0xFFFFF8E6),
-        const Color(0xFFF6D98B),
-        wonderlaWarning,
+        wonderlaYellowTint,
+        wonderlaGold,
+        wonderlaNavy,
         Icons.warning_amber_rounded,
       ),
       _CmsBannerTone.error => (
@@ -183,8 +227,8 @@ class _CmsAlertBanner extends StatelessWidget {
         Icons.error_outline_rounded,
       ),
       _CmsBannerTone.info => (
-        const Color(0xFFEEF4FF),
-        const Color(0xFFC8DAFA),
+        wonderlaBlueTint,
+        wonderlaBlueBorder,
         _brandNavy,
         Icons.info_outline_rounded,
       ),
@@ -317,7 +361,7 @@ class _EmptyCard extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF4FF),
+              color: wonderlaBlueTint,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Icon(icon, size: 28, color: _brandNavy),

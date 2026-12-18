@@ -1,29 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Wonderla's visual identity is built around its bright yellow wordmark and
-/// deep blue lettering. These colors keep that contrast while giving screens
-/// a calmer, accessible canvas.
-const wonderlaNavy = Color(0xff102454);
-const wonderlaCobalt = Color(0xff1746A2);
-const wonderlaBlue = Color(0xff2457D6);
-const wonderlaGold = Color(0xffffd21f);
-const wonderlaCream = Color(0xfff5f7fb);
-const wonderlaWhite = Color(0xffffffff);
-const wonderlaSurface = Color(0xffffffff);
-const wonderlaBorder = Color(0xffe1e7f0);
-const wonderlaMuted = Color(0xff64748b);
-const wonderlaSuccess = Color(0xff16835d);
-const wonderlaWarning = Color(0xffa65c00);
-const wonderlaFlagRed = Color(0xffb4233c);
+/// Official Wonderla (`wonderla.com`) brand color tokens.
+/// Royal Blue `#334DCF`, Deep Navy `#22304A`, Promo Navy `#0C1D3F`,
+/// Signature Yellow `#FAD600`, Periwinkle `#788BEB`, Muted Blue-Gray `#717D92`,
+/// and crisp `#F5F5F5` / `#FFFFFF` surfaces.
+const wonderlaNavy = Color(0xFF22304A);
+const wonderlaDeepNavy = Color(0xFF0C1D3F);
+const wonderlaCobalt = Color(0xFF334DCF);
+const wonderlaBlue = Color(0xFF334DCF);
+const wonderlaPeriwinkle = Color(0xFF788BEB);
+const wonderlaBlueTint = Color(0xFFEEF1FC);
+const wonderlaBlueBorder = Color(0xFFA3ADDD);
+const wonderlaGold = Color(0xFFFAD600);
+const wonderlaWarmGold = Color(0xFFFFD700);
+const wonderlaYellowTint = Color(0xFFFFF8CC);
+const wonderlaCream = Color(0xFFF5F5F5);
+const wonderlaWhite = Color(0xFFFFFFFF);
+const wonderlaSurface = Color(0xFFFFFFFF);
+const wonderlaBorder = Color(0xFFE5E5E5);
+const wonderlaMuted = Color(0xFF717D92);
+const wonderlaSuccess = Color(0xFF16835D);
+const wonderlaWarning = Color(0xFFB45309);
+const wonderlaFlagRed = Color(0xFFDC2626);
 
-const wonderlaCardRadius = 20.0;
+const wonderlaCardRadius = 18.0;
 
 ThemeData? _cachedWonderlaTheme;
 
-/// Cached display font family (`Outfit`) used for prominent headings.
-String? get wonderlaDisplayFontFamily => _cachedDisplayFontFamily ??=
-    GoogleFonts.outfit().fontFamily;
+/// Official `wonderla.com` display & UI font family (`Mulish`).
+String? get wonderlaDisplayFontFamily =>
+    _cachedDisplayFontFamily ??= GoogleFonts.mulish().fontFamily;
 String? _cachedDisplayFontFamily;
 
 ThemeData buildWonderlaTheme() {
@@ -36,14 +43,14 @@ ThemeData buildWonderlaTheme() {
     primary: wonderlaCobalt,
     onPrimary: wonderlaWhite,
     secondary: wonderlaGold,
-    onSecondary: wonderlaNavy,
+    onSecondary: wonderlaCobalt,
     surface: wonderlaSurface,
     onSurface: wonderlaNavy,
     error: wonderlaFlagRed,
     onError: wonderlaWhite,
   );
 
-  final bodyFontFamily = GoogleFonts.plusJakartaSans().fontFamily;
+  final bodyFontFamily = GoogleFonts.mulish().fontFamily;
   final displayFontFamily = wonderlaDisplayFontFamily;
 
   final textTheme = TextTheme(
@@ -51,89 +58,89 @@ ThemeData buildWonderlaTheme() {
       fontFamily: displayFontFamily,
       color: wonderlaNavy,
       fontSize: 36,
-      fontWeight: FontWeight.w800,
-      height: 1.08,
-      letterSpacing: -1.1,
+      fontWeight: FontWeight.w900,
+      height: 1.04,
+      letterSpacing: -1.2,
     ),
     headlineLarge: TextStyle(
       fontFamily: displayFontFamily,
       color: wonderlaNavy,
       fontSize: 30,
-      fontWeight: FontWeight.w800,
-      height: 1.12,
-      letterSpacing: -0.75,
+      fontWeight: FontWeight.w900,
+      height: 1.08,
+      letterSpacing: -0.9,
     ),
     headlineMedium: TextStyle(
       fontFamily: displayFontFamily,
       color: wonderlaNavy,
       fontSize: 24,
-      fontWeight: FontWeight.w800,
-      height: 1.18,
-      letterSpacing: -0.45,
+      fontWeight: FontWeight.w900,
+      height: 1.14,
+      letterSpacing: -0.6,
     ),
     titleLarge: TextStyle(
       fontFamily: displayFontFamily,
       color: wonderlaNavy,
       fontSize: 20,
-      fontWeight: FontWeight.w700,
-      height: 1.25,
-      letterSpacing: -0.2,
+      fontWeight: FontWeight.w800,
+      height: 1.22,
+      letterSpacing: -0.35,
     ),
     titleMedium: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaNavy,
       fontSize: 16,
-      fontWeight: FontWeight.w600,
-      height: 1.3,
+      fontWeight: FontWeight.w700,
+      height: 1.26,
     ),
     titleSmall: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaNavy,
       fontSize: 14,
-      fontWeight: FontWeight.w600,
-      height: 1.3,
+      fontWeight: FontWeight.w700,
+      height: 1.26,
     ),
     bodyLarge: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaNavy,
       fontSize: 15,
-      height: 1.5,
-      letterSpacing: 0.05,
+      height: 1.45,
+      letterSpacing: 0.0,
     ),
     bodyMedium: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaMuted,
       fontSize: 14,
-      height: 1.45,
-      letterSpacing: 0.05,
+      height: 1.4,
+      letterSpacing: 0.0,
     ),
     bodySmall: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaMuted,
       fontSize: 12,
-      height: 1.4,
-      letterSpacing: 0.08,
+      height: 1.35,
+      letterSpacing: 0.0,
     ),
     labelLarge: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaNavy,
       fontSize: 14,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.1,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.1,
     ),
     labelMedium: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaMuted,
       fontSize: 12,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.15,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.0,
     ),
     labelSmall: TextStyle(
       fontFamily: bodyFontFamily,
       color: wonderlaMuted,
       fontSize: 11,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.2,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.1,
     ),
   );
 

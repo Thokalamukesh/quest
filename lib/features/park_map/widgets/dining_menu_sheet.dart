@@ -52,7 +52,7 @@ Future<void> showWonderlaDiningMenuSheet(
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [wonderlaNavy, wonderlaCobalt],
+                        colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
                       ),
                       borderRadius: BorderRadius.circular(24),
                     ),
@@ -81,9 +81,9 @@ Future<void> showWonderlaDiningMenuSheet(
                                       child: Text(
                                         outlet['cuisine'].toString(),
                                         style: const TextStyle(
-                                          color: wonderlaNavy,
+                                          color: wonderlaCobalt,
                                           fontSize: 11,
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w900,
                                         ),
                                       ),
                                     ),

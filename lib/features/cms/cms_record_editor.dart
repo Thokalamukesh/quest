@@ -37,11 +37,33 @@ class _RecordEditorState extends State<_RecordEditor> {
     widget.values,
   );
   final _controllers = <String, TextEditingController>{};
+  final _gpsQuickPasteController = TextEditingController();
   String? _coordinateError;
+  String? _coordinateNotice;
 
   bool get _isMapPlaceEditor =>
       widget.schema.any((field) => field.$1 == 'lat') &&
       widget.schema.any((field) => field.$1 == 'lng');
+
+  void _applyGpsFromText(String raw) {
+    final parsed = _extractLatLngFromText(raw);
+    if (parsed == null) {
+      setState(() {
+        _coordinateError =
+            'Could not find latitude & longitude. Paste a Google Maps link or "12.8343, 77.4010".';
+        _coordinateNotice = null;
+      });
+      return;
+    }
+    _controllers['lat']?.text = parsed.$1.toStringAsFixed(6);
+    _controllers['lng']?.text = parsed.$2.toStringAsFixed(6);
+    _gpsQuickPasteController.clear();
+    setState(() {
+      _coordinateError = null;
+      _coordinateNotice =
+          'Filled GPS coordinates (${parsed.$1.toStringAsFixed(5)}, ${parsed.$2.toStringAsFixed(5)}).';
+    });
+  }
 
   bool _isNumericField(String key, String label) {
     if ({'rideDuration', 'x', 'y', 'lat', 'lng'}.contains(key)) return true;
@@ -131,9 +153,67 @@ class _RecordEditorState extends State<_RecordEditor> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Right-click the spot in Google Maps (or long-press on mobile) to copy its latitude & longitude. Visitors can then get walking directions directly to this pin.',
+            'Paste any Google Maps link or "lat, lng" below to auto-fill coordinates, or enter them manually.',
             style: TextStyle(color: wonderlaMuted, fontSize: 12.5, height: 1.4),
           ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('cms-gps-quick-paste'),
+                  controller: _gpsQuickPasteController,
+                  onSubmitted: _applyGpsFromText,
+                  decoration: const InputDecoration(
+                    labelText: 'Quick-fill GPS',
+                    hintText: 'Paste Google Maps URL or 12.8343, 77.4010',
+                    prefixIcon: Icon(Icons.my_location_rounded, size: 18),
+                    isDense: true,
+                    fillColor: wonderlaWhite,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                key: const ValueKey('cms-gps-fill-btn'),
+                onPressed: () {
+                  final text = _gpsQuickPasteController.text.trim();
+                  if (text.isNotEmpty) {
+                    _applyGpsFromText(text);
+                  } else {
+                    final dirUrl = _controllers['directionsUrl']?.text.trim() ?? '';
+                    if (dirUrl.isNotEmpty) {
+                      _applyGpsFromText(dirUrl);
+                    } else {
+                      setState(() {
+                        _coordinateError =
+                            'Paste a Google Maps link or coordinates into Quick-fill GPS first.';
+                        _coordinateNotice = null;
+                      });
+                    }
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: wonderlaGold,
+                  foregroundColor: wonderlaNavy,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                child: const Text(
+                  'Fill GPS',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          if (_coordinateNotice != null) ...[
+            const SizedBox(height: 8),
+            _CmsAlertBanner(
+              message: _coordinateNotice!,
+              tone: _CmsBannerTone.success,
+            ),
+          ],
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -295,6 +375,7 @@ class _RecordEditorState extends State<_RecordEditor> {
 
   @override
   void dispose() {
+    _gpsQuickPasteController.dispose();
     for (final c in _controllers.values) {
       c.dispose();
     }
@@ -343,7 +424,7 @@ class _RecordEditorState extends State<_RecordEditor> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF4FF),
+                      color: wonderlaBlueTint,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(

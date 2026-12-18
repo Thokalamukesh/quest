@@ -63,21 +63,17 @@ class WonderlaAiFab extends StatelessWidget {
         child: Container(
           padding: EdgeInsets.fromLTRB(5, 5, compact ? 12 : 16, 5),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [wonderlaNavy, wonderlaCobalt],
-            ),
+            color: wonderlaCobalt,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: wonderlaGold.withValues(alpha: 0.9),
-              width: 1.6,
+              color: wonderlaGold,
+              width: 2.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: wonderlaNavy.withValues(alpha: 0.30),
+                color: wonderlaNavy.withValues(alpha: 0.28),
                 blurRadius: 18,
-                offset: const Offset(0, 8),
+                offset: const Offset(0, 7),
               ),
             ],
           ),
@@ -190,32 +186,32 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
     _QuickPromptItem(
       text: 'Which rides can I do with my 110 cm kid, and plan my next 3 hours?',
       icon: Icons.child_care_rounded,
-      tint: Color(0xFFEEF4FF),
+      tint: wonderlaBlueTint,
       iconColor: wonderlaCobalt,
     ),
     _QuickPromptItem(
       text: 'Plan my rides today',
       icon: Icons.auto_awesome_rounded,
-      tint: Color(0xFFFFF6DC),
-      iconColor: Color(0xFFB45309),
+      tint: wonderlaYellowTint,
+      iconColor: wonderlaNavy,
     ),
     _QuickPromptItem(
       text: 'Shortest wait rides right now',
       icon: Icons.bolt_rounded,
-      tint: Color(0xFFECF9F2),
-      iconColor: wonderlaSuccess,
+      tint: wonderlaBlueTint,
+      iconColor: wonderlaCobalt,
     ),
     _QuickPromptItem(
       text: 'Best veg restaurant & directions',
       icon: Icons.restaurant_rounded,
-      tint: Color(0xFFFFF1EC),
-      iconColor: Color(0xFFEA580C),
+      tint: wonderlaYellowTint,
+      iconColor: wonderlaCobalt,
     ),
     _QuickPromptItem(
       text: 'Wave pool & show timings',
       icon: Icons.waves_rounded,
-      tint: Color(0xFFE6F6FE),
-      iconColor: Color(0xFF0284C7),
+      tint: wonderlaBlueTint,
+      iconColor: wonderlaNavy,
     ),
   ];
 
@@ -397,11 +393,11 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
           ),
           child: Container(
             decoration: const BoxDecoration(
-              color: Color(0xFFF6F8FC),
+              color: wonderlaCream,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               boxShadow: [
                 BoxShadow(
-                  color: Color(0x3D102454),
+                  color: Color(0x3D0C1D3F),
                   blurRadius: 34,
                   offset: Offset(0, -10),
                 ),
@@ -495,7 +491,7 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [wonderlaNavy, wonderlaCobalt],
+        colors: [wonderlaDeepNavy, wonderlaNavy, wonderlaCobalt],
       ),
     ),
     child: Column(
@@ -813,7 +809,7 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                             vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFF4D6),
+                            color: wonderlaYellowTint,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Text(
@@ -865,12 +861,12 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                                 decoration: BoxDecoration(
                                   color: t.done
                                       ? const Color(0xFFECF9F2)
-                                      : const Color(0xFFEEF4FF),
+                                      : wonderlaBlueTint,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: t.done
                                         ? const Color(0xFFBBE7CF)
-                                        : const Color(0xFFC8DAFA),
+                                        : wonderlaBlueBorder,
                                   ),
                                 ),
                                 child: Row(
@@ -993,7 +989,7 @@ class _WonderlaAiAssistantSheetState extends State<_WonderlaAiAssistantSheet> {
                 fontWeight: FontWeight.w500,
               ),
               filled: true,
-              fillColor: const Color(0xFFF3F6FC),
+              fillColor: wonderlaCream,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
@@ -1170,12 +1166,12 @@ class _AiPlaceCard extends StatelessWidget {
   List<Color> _fallbackGradient() {
     final c = place.category.toLowerCase();
     if (c.contains('dining') || c.contains('food')) {
-      return const [Color(0xFF9A3412), Color(0xFFEA580C)];
+      return const [wonderlaDeepNavy, wonderlaNavy];
     }
     if (c.contains('water') || c.contains('wave')) {
-      return const [Color(0xFF0369A1), Color(0xFF0EA5E9)];
+      return const [wonderlaCobalt, wonderlaPeriwinkle];
     }
-    return const [wonderlaNavy, wonderlaCobalt];
+    return const [wonderlaDeepNavy, wonderlaCobalt];
   }
 
   @override
@@ -1195,9 +1191,9 @@ class _AiPlaceCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFFAFBFD),
+        color: wonderlaWhite,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: wonderlaBorder),
+        border: Border.all(color: wonderlaBlueBorder.withValues(alpha: 0.65)),
         boxShadow: [
           BoxShadow(
             color: wonderlaNavy.withValues(alpha: 0.06),
@@ -1328,7 +1324,7 @@ class _AiPlaceCard extends StatelessWidget {
           width: double.infinity,
           child: FilledButton.tonal(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEEF4FF),
+              backgroundColor: wonderlaGold,
               foregroundColor: wonderlaCobalt,
               minimumSize: const Size(0, 34),
               padding: const EdgeInsets.symmetric(
@@ -1337,7 +1333,6 @@ class _AiPlaceCard extends StatelessWidget {
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Color(0xFFC8DAFA)),
               ),
             ),
             onPressed: onTap,

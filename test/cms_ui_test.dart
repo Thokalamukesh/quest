@@ -11,6 +11,7 @@ class _FakeCmsApi extends CmsApi {
 
   int saveParkCalls = 0;
   String? savedApiKey;
+  String? savedGeminiKey;
   final List<Map<String, dynamic>> createdUsers = [];
 
   final List<Map<String, dynamic>> _parks = [
@@ -184,6 +185,28 @@ class _FakeCmsApi extends CmsApi {
   Future<void> saveMapSettings(String apiKey) async {
     savedApiKey = apiKey;
   }
+
+  @override
+  Future<Map<String, dynamic>> aiSettings() async => {
+    'ok': true,
+    'configured': (savedGeminiKey ?? '').isNotEmpty,
+    'source': (savedGeminiKey ?? '').isNotEmpty ? 'cms' : 'none',
+    'maskedKey': (savedGeminiKey ?? '').isNotEmpty ? 'AIza••••test' : '',
+    'model': 'gemini-2.5-flash',
+  };
+
+  @override
+  Future<Map<String, dynamic>> saveAiSettings(String apiKey) async {
+    savedGeminiKey = apiKey.trim();
+    return aiSettings();
+  }
+
+  @override
+  Future<Map<String, dynamic>> testAiSettings() async => {
+    'ok': true,
+    'model': 'gemini-2.5-flash',
+    'reply': 'Hi from live Chiku AI!',
+  };
 
   @override
   Future<List<Map<String, dynamic>>> users() async =>
@@ -523,6 +546,257 @@ void main() {
         (w) => w['title'] == 'Flash Tower',
       );
       expect(flashWait['time'], 15);
+    },
+  );
+
+  testWidgets(
+    'CMS Quick Add, one-tap wait stepper, duplicate item, and smart GPS auto-fill work',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Verify official wonderla.com palette constants
+      expect(wonderlaCobalt, const Color(0xFF334DCF));
+      expect(wonderlaNavy, const Color(0xFF22304A));
+      expect(wonderlaGold, const Color(0xFFFAD600));
+
+      final api = _FakeCmsApi();
+      await tester.pumpWidget(
+        _wrapApp(
+          CmsScreen(
+            api: api,
+            initialUser: const {'username': 'superadmin', 'role': 'superadmin'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Quick-Add "New map pin" jumps straight into Park map & places + Add dialog
+      await tester.tap(
+        find.byKey(const ValueKey('cms-quick-add-Park map & places')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Add map place'), findsOneWidget);
+
+      // 2. Smart GPS Quick-Fill extracts lat/lng from a Google Maps URL
+      await tester.enterText(
+        find.byKey(const ValueKey('cms-gps-quick-paste')),
+        'https://www.google.com/maps/@12.742650,80.173820,18z',
+      );
+      await tester.tap(find.byKey(const ValueKey('cms-gps-fill-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('GPS ready'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Place name'),
+        'Tanjora',
+      );
+      await tester.tap(find.text('Save item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tanjora'), findsOneWidget);
+      expect(find.text('2 / 3 GPS walking ready'), findsOneWidget);
+
+      // 3. One-tap +5m / -5m Live Wait-Time stepper & Duplicate item
+      await tester.tap(find.text('Live wait times').first);
+      await tester.pumpAndSettle();
+      expect(find.text('25 min wait'), findsOneWidget);
+
+      await tester.tap(find.text('+5m').first);
+      await tester.pumpAndSettle();
+      expect(find.text('30 min wait'), findsOneWidget);
+
+      await tester.tap(find.text('-5m').first);
+      await tester.pumpAndSettle();
+      expect(find.text('25 min wait'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Duplicate').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Recoil (Copy)'), findsOneWidget);
+      expect(find.text('Unsaved changes'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CMS Shortest wait and Up Next toggles default OFF and persist when turned ON',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeCmsApi();
+      await tester.pumpWidget(
+        _wrapApp(
+          CmsScreen(
+            api: api,
+            initialUser: const {'username': 'superadmin', 'role': 'superadmin'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Live wait times section has Shortest wait toggle defaulting OFF
+      await tester.tap(find.text('Live wait times').first);
+      await tester.pumpAndSettle();
+      final waitToggleFinder = find.byKey(
+        const ValueKey('cms-waittimes-toggle-shortest-wait'),
+      );
+      expect(waitToggleFinder, findsOneWidget);
+      expect(tester.widget<SwitchListTile>(waitToggleFinder).value, isFalse);
+
+      await tester.tap(waitToggleFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(waitToggleFinder).value, isTrue);
+      expect(find.text('Unsaved changes'), findsOneWidget);
+
+      // 2. Home cards section stays synced and lets admin toggle UP NEXT too
+      final homeCardsNav = find.text('Home cards');
+      await tester.scrollUntilVisible(
+        homeCardsNav,
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(homeCardsNav.first);
+      await tester.pumpAndSettle();
+      await tester.tap(homeCardsNav.first);
+      await tester.pumpAndSettle();
+
+      final shortestToggleFinder = find.byKey(
+        const ValueKey('cms-toggle-shortest-wait'),
+      );
+      final upNextToggleFinder = find.byKey(
+        const ValueKey('cms-toggle-up-next'),
+      );
+      expect(
+        tester.widget<SwitchListTile>(shortestToggleFinder).value,
+        isTrue,
+      );
+      expect(tester.widget<SwitchListTile>(upNextToggleFinder).value, isFalse);
+
+      await tester.tap(upNextToggleFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(upNextToggleFinder).value, isTrue);
+
+      // 3. Save changes persists both booleans
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(api._parkConfigs['bengaluru']!['showShortestWait'], isTrue);
+      expect(api._parkConfigs['bengaluru']!['showUpNext'], isTrue);
+    },
+  );
+
+  testWidgets(
+    'CMS renders without RenderFlex overflow at narrow mobile widths with 1.5 DPR and edits Opening/Closing hours',
+    (tester) async {
+      // Reproduce narrow Chrome/mobile width (400 logical px @ 1.5 DPR -> 168px AppBar title)
+      tester.view.physicalSize = const Size(600, 1200);
+      tester.view.devicePixelRatio = 1.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeCmsApi();
+      await tester.pumpWidget(
+        _wrapApp(
+          CmsScreen(
+            api: api,
+            initialUser: const {'username': 'superadmin', 'role': 'superadmin'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Edit Opening & Closing time directly in Park overview
+      final openField = find.byKey(const ValueKey('cms-open-time-field'));
+      final closeField = find.byKey(const ValueKey('cms-close-time-field'));
+      await tester.ensureVisible(openField);
+      await tester.pumpAndSettle();
+      await tester.enterText(openField, '10:30 AM');
+      await tester.enterText(closeField, '7:30 PM');
+      await tester.pumpAndSettle();
+      expect(find.text('Open 10:30 AM – 7:30 PM'), findsWidgets);
+
+      // Tap quick preset chip -> updates both times & preview
+      final weekendPreset = find.byKey(
+        const ValueKey('cms-hours-preset-11:00 AM-7:00 PM'),
+      );
+      await tester.ensureVisible(weekendPreset);
+      await tester.pumpAndSettle();
+      await tester.tap(weekendPreset);
+      await tester.pumpAndSettle();
+      expect(find.text('Open 11:00 AM – 7:00 PM'), findsWidgets);
+
+      // Save from compact Save button -> persists openTime & closeTime
+      await tester.tap(find.text('Save').first);
+      await tester.pumpAndSettle();
+      expect(api._parkConfigs['bengaluru']!['openTime'], '11:00 AM');
+      expect(api._parkConfigs['bengaluru']!['closeTime'], '7:00 PM');
+
+      // Visit Live wait times & Rides at narrow width -> zero overflow
+      final waitChip = find.text('Live wait times · 1');
+      await tester.scrollUntilVisible(
+        waitChip,
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(waitChip);
+      await tester.pumpAndSettle();
+      await tester.tap(waitChip);
+      await tester.pumpAndSettle();
+      expect(find.text('25 min wait'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'CMS Chiku AI settings saves and tests Gemini API key cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeCmsApi();
+      await tester.pumpWidget(
+        _wrapApp(
+          CmsScreen(
+            api: api,
+            initialUser: const {'username': 'superadmin', 'role': 'superadmin'},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final aiNav = find.text('Chiku AI settings');
+      await tester.scrollUntilVisible(
+        aiNav,
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(aiNav.first);
+      await tester.pumpAndSettle();
+      await tester.tap(aiNav.first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fallback Mode'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('cms-gemini-key-field')),
+        'AIzaSyGeminiLiveTestKey123',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('cms-gemini-save-btn')));
+      await tester.pumpAndSettle();
+
+      expect(api.savedGeminiKey, 'AIzaSyGeminiLiveTestKey123');
+      expect(find.text('Gemini Live'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('cms-gemini-test-btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Hi from live Chiku AI!'),
+        findsOneWidget,
+      );
     },
   );
 }

@@ -7,6 +7,11 @@
 
 import { genkit, z } from "genkit";
 import { googleAI } from "@genkit-ai/google-genai";
+import {
+  DEFAULT_GEMINI_MODEL,
+  FALLBACK_GEMINI_MODEL,
+  getGeminiKeyInfo,
+} from "./ai-settings";
 import { getPark } from "./store";
 import type { DiningOutlet, MediaItem, ParkConfig, ParkMapPlace } from "./types";
 
@@ -33,18 +38,14 @@ export type AiStreamEvent =
   | { type: "done"; mode: "genkit" | "smart_tools" }
   | { type: "error"; message: string };
 
-const GEMINI_KEY =
-  process.env.GEMINI_API_KEY?.trim() ||
-  process.env.GOOGLE_API_KEY?.trim() ||
-  process.env.GOOGLE_GENAI_API_KEY?.trim() ||
-  "";
-
 let _genkitInstance: ReturnType<typeof genkit> | null = null;
+let _genkitApiKey = "";
 
-function getGenkit() {
-  if (!_genkitInstance) {
+function getGenkit(apiKey: string) {
+  if (!_genkitInstance || _genkitApiKey !== apiKey) {
+    _genkitApiKey = apiKey;
     _genkitInstance = genkit({
-      plugins: [googleAI({ apiKey: GEMINI_KEY })],
+      plugins: [googleAI({ apiKey })],
     });
   }
   return _genkitInstance;
@@ -434,8 +435,13 @@ function executeMapDirectionsTool(
 }
 
 function executeGuidelinesTool(cfg: ParkConfig) {
+  const openTime = cfg.openTime?.trim() || "11:00 AM";
+  const closeTime = cfg.closeTime?.trim() || "6:00 PM";
   return {
     parkName: cfg.name,
+    parkHours: `${openTime} – ${closeTime}`,
+    openTime,
+    closeTime,
     rideGuidelines: cfg.rideGuidelines ?? [],
     safetyHygiene: (cfg.safetyHygiene ?? []).map((s) => ({
       title: s.title,
@@ -1046,6 +1052,16 @@ async function runSmartToolFallback(
     );
   }
 
+  const asksParkHours =
+    /(open|opening|close|closing|park hour|park timing|what time|timings today)/.test(lower);
+  if (asksParkHours && !asksPlan) {
+    const openTime = cfg.openTime?.trim() || "11:00 AM";
+    const closeTime = cfg.closeTime?.trim() || "6:00 PM";
+    sections.push(
+      `**${cfg.name} Park Hours:**\n• **Opening time:** ${openTime}\n• **Closing time:** ${closeTime}`,
+    );
+  }
+
   if (asksShows && !asksPlan && scheduleData) {
     const waveLines = scheduleData.wavePoolAndRainDance.map(
       (w) => `• **${w.title}** (${w.durationMinutes} min): ${w.sessions.join(", ")}`,
@@ -1109,6 +1125,50 @@ async function runSmartToolFallback(
   onEvent({ type: "done", mode: "smart_tools" });
 }
 
+function collectPlacesMentionedInText(
+  cfg: ParkConfig,
+  replyText: string,
+  suggestedPlaces: Map<string, AiSuggestedPlace>,
+) {
+  if (suggestedPlaces.size >= 4) return;
+  const normReply = ` ${normalize(replyText)} `;
+  if (normReply.trim().length < 3) return;
+
+  for (const ride of cfg.rides ?? []) {
+    if (suggestedPlaces.size >= 4) return;
+    const key = normalize(ride.title);
+    if (key.length >= 3 && normReply.includes(` ${key} `) && !suggestedPlaces.has(key)) {
+      suggestedPlaces.set(
+        key,
+        buildPlaceSuggestion(ride.title, "Ride", cfg, {
+          directions: ride.directions,
+          directionsUrl: ride.directionsUrl,
+        }),
+      );
+    }
+  }
+  for (const d of cfg.dining ?? []) {
+    if (suggestedPlaces.size >= 4) return;
+    const key = normalize(d.name);
+    if (key.length >= 3 && normReply.includes(` ${key} `) && !suggestedPlaces.has(key)) {
+      suggestedPlaces.set(
+        key,
+        buildPlaceSuggestion(d.name, "Dining", cfg, {
+          directions: d.directions,
+          directionsUrl: d.directionsUrl,
+        }),
+      );
+    }
+  }
+  for (const w of cfg.waveRainDance ?? []) {
+    if (suggestedPlaces.size >= 4) return;
+    const key = normalize(w.title);
+    if (key.length >= 3 && normReply.includes(` ${key} `) && !suggestedPlaces.has(key)) {
+      suggestedPlaces.set(key, buildPlaceSuggestion(w.title, "Water Ride", cfg));
+    }
+  }
+}
+
 export async function streamWonderlaAssistant(params: {
   parkSlug: string;
   message: string;
@@ -1124,195 +1184,228 @@ export async function streamWonderlaAssistant(params: {
     return;
   }
 
-  // If no Gemini API key is configured on the server yet, run our smart
-  // tool-calling streaming planner so the experience works seamlessly right away.
-  if (!GEMINI_KEY) {
+  const keyInfo = await getGeminiKeyInfo();
+  if (!keyInfo.apiKey) {
     await runSmartToolFallback(cfg, params.message, params.onEvent);
     return;
   }
 
   const suggestedPlaces = new Map<string, AiSuggestedPlace>();
+  const ai = getGenkit(keyInfo.apiKey);
 
-  try {
-    const ai = getGenkit();
-
-    const getParkRidesAndStatus = ai.defineTool(
-      {
-        name: "getParkRidesAndStatus",
-        description:
-          "Fetch Wonderla rides, live wait times, operating/maintenance status, and filter by visitor height in cm or ride category.",
-        inputSchema: z.object({
-          heightCm: z.number().optional().describe("Visitor or child height in centimeters, e.g. 110"),
-          category: z.enum(["all", "kids", "family", "water", "thrill"]).optional(),
-          kioskOnly: z.boolean().optional(),
-        }),
-        outputSchema: z.any(),
-      },
-      async (input) => {
-        params.onEvent({
-          type: "status",
-          tool: "getParkRidesAndStatus",
-          label: input.heightCm
-            ? `Checking rides for ${input.heightCm} cm & operating status…`
-            : "Checking available attractions & operating status…",
-        });
-        return executeRidesTool(cfg, input, suggestedPlaces);
-      },
-    );
-
-    const getLiveWaitTimes = ai.defineTool(
-      {
-        name: "getLiveWaitTimes",
-        description: "Get live ride queue wait times sorted shortest-first.",
-        inputSchema: z.object({
-          maxWaitMinutes: z.number().optional().describe("Optional maximum wait time in minutes"),
-        }),
-        outputSchema: z.any(),
-      },
-      async (input) => {
-        params.onEvent({
-          type: "status",
-          tool: "getLiveWaitTimes",
-          label: "Checking live ride wait times…",
-        });
-        return executeWaitTimesTool(cfg, input, suggestedPlaces);
-      },
-    );
-
-    const getWaterAndEventSchedule = ai.defineTool(
-      {
-        name: "getWaterAndEventSchedule",
-        description: "Get Wave Pool, Rain Disco session timings, and live shows/parade events.",
-        inputSchema: z.object({}),
-        outputSchema: z.any(),
-      },
-      async () => {
-        params.onEvent({
-          type: "status",
-          tool: "getWaterAndEventSchedule",
-          label: "Checking Wave Pool & live show schedules…",
-        });
-        return executeSchedulesTool(cfg, suggestedPlaces);
-      },
-    );
-
-    const getDiningAndMenus = ai.defineTool(
-      {
-        name: "getDiningAndMenus",
-        description: "Search restaurants, veg/non-veg dishes, prices, and CMS walking directions.",
-        inputSchema: z.object({
-          vegOnly: z.boolean().optional(),
-          query: z.string().optional().describe("Optional cuisine, restaurant name, or dish keyword"),
-        }),
-        outputSchema: z.any(),
-      },
-      async (input) => {
-        params.onEvent({
-          type: "status",
-          tool: "getDiningAndMenus",
-          label: input.vegOnly
-            ? "Finding vegetarian restaurants & menus…"
-            : "Checking restaurants, menus & directions…",
-        });
-        return executeDiningTool(cfg, input, suggestedPlaces);
-      },
-    );
-
-    const getParkMapAndDirections = ai.defineTool(
-      {
-        name: "getParkMapAndDirections",
-        description:
-          "Look up any ride, restaurant, or facility on the park map to return zones and CMS directions.",
-        inputSchema: z.object({
-          placeName: z.string().optional(),
-          category: z.string().optional(),
-        }),
-        outputSchema: z.any(),
-      },
-      async (input) => {
-        params.onEvent({
-          type: "status",
-          tool: "getParkMapAndDirections",
-          label: input.placeName
-            ? `Finding map directions to ${input.placeName}…`
-            : "Looking up park map pins & directions…",
-        });
-        return executeMapDirectionsTool(cfg, input, suggestedPlaces);
-      },
-    );
-
-    const getSafetyAndGuidelines = ai.defineTool(
-      {
-        name: "getSafetyAndGuidelines",
-        description: "Get park height rules, tickets, locker info, swimwear, and safety advisories.",
-        inputSchema: z.object({}),
-        outputSchema: z.any(),
-      },
-      async () => {
-        params.onEvent({
-          type: "status",
-          tool: "getSafetyAndGuidelines",
-          label: "Checking ride guidelines & park rules…",
-        });
-        return executeGuidelinesTool(cfg);
-      },
-    );
-
-    const historyText = (params.history ?? [])
-      .slice(-6)
-      .map((h) => `${h.role === "user" ? "Visitor" : "Assistant"}: ${h.text}`)
-      .join("\n");
-
-    const prompt = historyText
-      ? `Conversation so far:\n${historyText}\n\nLatest visitor question: ${params.message}`
-      : params.message;
-
-    const { stream, response } = ai.generateStream({
-      model: googleAI.model("gemini-2.5-flash"),
-      system: `You are Chiku, Wonderla's witty, hilarious, warm-hearted official mascot and real-time park companion for ${cfg.name} (${cfg.location}).
-Personality & Rules:
-1. Talk like a real, fun theme-park mascot buddy — natural, expressive, playful, and genuinely witty (never robotic!).
-2. STRICTLY WONDERLA-ONLY WITH HUMOR:
-   - If the visitor asks casual, silly, or personal questions (e.g., "Hi Chiku, had your lunch?", "Are you married?", "Tell me a joke", "How old are you?"), reply with a short, funny, playful Wonderla-themed joke (e.g., getting splashed near the Wave Pool, running on roller-coaster adrenaline, sneaking park snacks) and playfully offer to help with rides, food, or directions inside ${cfg.name}. Do NOT call park tools for simple banter or greetings.
-   - If the visitor asks off-topic non-Wonderla questions (coding, math homework, politics, movies, general trivia, news, etc.), NEVER answer the off-topic subject — playfully joke in character as Chiku that your mascot brain only knows roller coasters, splashes, and park snacks, and invite them to ask about ${cfg.name}.
-3. NEVER fabricate rides, restaurants, prices, wait times, directions, or timings. When the visitor asks a real park question, call ONLY the exact tools needed to read the latest live CMS data.
-4. When planning an itinerary or answering height questions (e.g., 110 cm child), check ride eligibility, live wait times, and wave pool/show schedules cleanly, then present a warm, scannable plan with bold headings and short bullet points.
-5. If the visitor asks for directions or a restaurant/ride location, call getParkMapAndDirections or getDiningAndMenus and mention that they can tap the map direction button below.
-6. Keep replies punchy, friendly, and easy to read on a mobile screen.`,
-      prompt,
-      tools: [
-        getParkRidesAndStatus,
-        getLiveWaitTimes,
-        getWaterAndEventSchedule,
-        getDiningAndMenus,
-        getParkMapAndDirections,
-        getSafetyAndGuidelines,
-      ],
-      maxTurns: 5,
-    });
-
-    let emittedAnyText = false;
-    for await (const chunk of stream) {
-      if (chunk.text) {
-        emittedAnyText = true;
-        params.onEvent({ type: "chunk", text: chunk.text });
-      }
-    }
-
-    const finalResponse = await response;
-    if (!emittedAnyText && finalResponse.text) {
-      params.onEvent({ type: "chunk", text: finalResponse.text });
-    }
-
-    if (suggestedPlaces.size > 0) {
+  // Use dynamicTool (per-request, unregistered) so concurrent visitors across
+  // all 5 parks never collide in Genkit's tool registry.
+  const getParkRidesAndStatus = ai.dynamicTool(
+    {
+      name: "getParkRidesAndStatus",
+      description:
+        "Fetch Wonderla rides, live wait times, operating/maintenance status, and filter by visitor height in cm or ride category.",
+      inputSchema: z.object({
+        heightCm: z.number().optional().describe("Visitor or child height in centimeters, e.g. 110"),
+        category: z.enum(["all", "kids", "family", "water", "thrill"]).optional(),
+        kioskOnly: z.boolean().optional(),
+      }),
+      outputSchema: z.any(),
+    },
+    async (input) => {
       params.onEvent({
-        type: "places",
-        items: Array.from(suggestedPlaces.values()).slice(0, 4),
+        type: "status",
+        tool: "getParkRidesAndStatus",
+        label: input.heightCm
+          ? `Checking rides for ${input.heightCm} cm & operating status…`
+          : "Checking available attractions & operating status…",
       });
+      return executeRidesTool(cfg, input, suggestedPlaces);
+    },
+  );
+
+  const getLiveWaitTimes = ai.dynamicTool(
+    {
+      name: "getLiveWaitTimes",
+      description: "Get live ride queue wait times sorted shortest-first.",
+      inputSchema: z.object({
+        maxWaitMinutes: z.number().optional().describe("Optional maximum wait time in minutes"),
+      }),
+      outputSchema: z.any(),
+    },
+    async (input) => {
+      params.onEvent({
+        type: "status",
+        tool: "getLiveWaitTimes",
+        label: "Checking live ride wait times…",
+      });
+      return executeWaitTimesTool(cfg, input, suggestedPlaces);
+    },
+  );
+
+  const getWaterAndEventSchedule = ai.dynamicTool(
+    {
+      name: "getWaterAndEventSchedule",
+      description: "Get Wave Pool, Rain Disco session timings, and live shows/parade events.",
+      inputSchema: z.object({}),
+      outputSchema: z.any(),
+    },
+    async () => {
+      params.onEvent({
+        type: "status",
+        tool: "getWaterAndEventSchedule",
+        label: "Checking Wave Pool & live show schedules…",
+      });
+      return executeSchedulesTool(cfg, suggestedPlaces);
+    },
+  );
+
+  const getDiningAndMenus = ai.dynamicTool(
+    {
+      name: "getDiningAndMenus",
+      description: "Search restaurants, veg/non-veg dishes, prices, and CMS walking directions.",
+      inputSchema: z.object({
+        vegOnly: z.boolean().optional(),
+        query: z.string().optional().describe("Optional cuisine, restaurant name, or dish keyword"),
+      }),
+      outputSchema: z.any(),
+    },
+    async (input) => {
+      params.onEvent({
+        type: "status",
+        tool: "getDiningAndMenus",
+        label: input.vegOnly
+          ? "Finding vegetarian restaurants & menus…"
+          : "Checking restaurants, menus & directions…",
+      });
+      return executeDiningTool(cfg, input, suggestedPlaces);
+    },
+  );
+
+  const getParkMapAndDirections = ai.dynamicTool(
+    {
+      name: "getParkMapAndDirections",
+      description:
+        "Look up any ride, restaurant, or facility on the park map to return zones and CMS directions.",
+      inputSchema: z.object({
+        placeName: z.string().optional(),
+        category: z.string().optional(),
+      }),
+      outputSchema: z.any(),
+    },
+    async (input) => {
+      params.onEvent({
+        type: "status",
+        tool: "getParkMapAndDirections",
+        label: input.placeName
+          ? `Finding map directions to ${input.placeName}…`
+          : "Looking up park map pins & directions…",
+      });
+      return executeMapDirectionsTool(cfg, input, suggestedPlaces);
+    },
+  );
+
+  const getSafetyAndGuidelines = ai.dynamicTool(
+    {
+      name: "getSafetyAndGuidelines",
+      description: "Get park opening/closing hours, height rules, tickets, locker info, swimwear, and safety advisories.",
+      inputSchema: z.object({}),
+      outputSchema: z.any(),
+    },
+    async () => {
+      params.onEvent({
+        type: "status",
+        tool: "getSafetyAndGuidelines",
+        label: "Checking ride guidelines & park rules…",
+      });
+      return executeGuidelinesTool(cfg);
+    },
+  );
+
+  const tools = [
+    getParkRidesAndStatus,
+    getLiveWaitTimes,
+    getWaterAndEventSchedule,
+    getDiningAndMenus,
+    getParkMapAndDirections,
+    getSafetyAndGuidelines,
+  ];
+
+  const historyMessages = (params.history ?? [])
+    .slice(-10)
+    .filter((h) => h.text && h.text.trim().length > 0)
+    .map((h) => ({
+      role: (h.role === "assistant" ? "model" : "user") as "user" | "model",
+      content: [{ text: h.text.trim() }],
+    }));
+
+  const systemPrompt = `You are Chiku, Wonderla's witty, hilarious, warm-hearted official mascot and real-time park companion for ${cfg.name} (${cfg.location}).
+Live park hours set in CMS: Opening time ${cfg.openTime?.trim() || "11:00 AM"}, Closing time ${cfg.closeTime?.trim() || "6:00 PM"}.
+Personality & Rules:
+1. Talk like a real, fun theme-park mascot buddy — natural, expressive, playful, and genuinely witty (never robotic, never repeating identical canned lines!).
+2. Match the visitor's language naturally (English, Hinglish, Hindi, Kannada, Tamil, Telugu, Malayalam, Odia).
+3. STRICTLY WONDERLA-ONLY WITH HUMOR:
+   - If the visitor asks casual, silly, or personal questions (e.g., "Hi Chiku, had your lunch?", "Are you married?", "Tell me a joke", "How old are you?"), reply with a fresh, funny Wonderla-themed joke and playfully offer to help with rides, food, or directions inside ${cfg.name}. Do NOT call park tools for simple banter or greetings.
+   - If the visitor asks off-topic non-Wonderla questions (coding, math homework, politics, movies, general trivia, news, etc.), NEVER answer the off-topic subject — playfully joke in character as Chiku that your mascot brain only knows roller coasters, splashes, and park snacks, and invite them to ask about ${cfg.name}.
+4. NEVER fabricate rides, restaurants, prices, wait times, directions, or timings. When the visitor asks a real park question, call ONLY the exact tools needed to read the latest live CMS data for ${cfg.name}.
+5. When planning an itinerary or answering height questions (e.g., 110 cm child), check ride eligibility, live wait times, and wave pool/show schedules cleanly, then present a warm, scannable plan with bold headings and short bullet points.
+6. If the visitor asks for directions or a restaurant/ride location, call getParkMapAndDirections or getDiningAndMenus and mention that they can tap the map direction card below.
+7. Keep replies punchy, friendly, and easy to read on a mobile screen.`;
+
+  const models = [DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL];
+  let lastError: unknown = null;
+
+  for (const modelName of models) {
+    let emittedAnyText = false;
+    let accumulatedText = "";
+    try {
+      const { stream, response } = ai.generateStream({
+        model: googleAI.model(modelName),
+        system: systemPrompt,
+        messages: historyMessages,
+        prompt: params.message,
+        tools,
+        maxTurns: 6,
+        config: { temperature: 0.7 },
+      });
+
+      for await (const chunk of stream) {
+        if (chunk.text) {
+          emittedAnyText = true;
+          accumulatedText += chunk.text;
+          params.onEvent({ type: "chunk", text: chunk.text });
+        }
+      }
+
+      const finalResponse = await response;
+      const finalText = finalResponse.text ?? "";
+      if (!emittedAnyText && finalText) {
+        accumulatedText = finalText;
+        params.onEvent({ type: "chunk", text: finalText });
+      }
+
+      collectPlacesMentionedInText(cfg, accumulatedText || finalText, suggestedPlaces);
+
+      if (suggestedPlaces.size > 0) {
+        params.onEvent({
+          type: "places",
+          items: Array.from(suggestedPlaces.values()).slice(0, 4),
+        });
+      }
+      params.onEvent({ type: "done", mode: "genkit" });
+      return;
+    } catch (err) {
+      lastError = err;
+      // If we already streamed partial text to the visitor, finish gracefully instead of duplicating.
+      if (emittedAnyText) {
+        if (suggestedPlaces.size > 0) {
+          params.onEvent({
+            type: "places",
+            items: Array.from(suggestedPlaces.values()).slice(0, 4),
+          });
+        }
+        params.onEvent({ type: "done", mode: "genkit" });
+        return;
+      }
+      console.error(`[wonderla-ai] Model ${modelName} error:`, err);
     }
-    params.onEvent({ type: "done", mode: "genkit" });
-  } catch (err) {
-    console.error("[wonderla-ai] Genkit error, falling back to smart tools:", err);
-    await runSmartToolFallback(cfg, params.message, params.onEvent);
   }
+
+  console.error("[wonderla-ai] All Gemini models failed, falling back to smart tools:", lastError);
+  await runSmartToolFallback(cfg, params.message, params.onEvent);
 }
