@@ -1,12 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../shared/external_link.dart';
 import '../../shared/wonderla_palette.dart';
 import '../ai_assistant/wonderla_ai_sheet.dart';
 import '../cms/cms_api.dart';
@@ -104,6 +103,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
   double _currentZoom = 16.0;
   int _routeRequestId = 0;
   String? _locationMessage;
+  String? _routeOriginLabel;
   String? _routeError;
 
   String get _parkSlug => _parkConfig['slug']?.toString().trim() ?? 'park';
@@ -787,32 +787,91 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     );
   }
 
-  String? _effectiveDirectionsUrl(ParkDiscoveryItem item) {
-    final explicit = item.directionsUrl?.trim() ?? '';
-    if (explicit.isNotEmpty) return explicit;
-    final pos = item.position;
-    if (pos != null) {
-      return 'https://www.google.com/maps/dir/?api=1&destination=${pos.latitude},${pos.longitude}&travelmode=walking';
+  ({LatLng point, String label, bool isLiveGps})? _resolveInParkOrigin(
+    LatLng destination,
+  ) {
+    final live = _visitorPosition;
+    if (live != null && _isNearPark(live)) {
+      return (point: live, label: 'Your live location', isLiveGps: true);
+    }
+    for (final candidate in _catalog.items) {
+      final pos = candidate.position;
+      if (pos == null) continue;
+      final lower = candidate.name.toLowerCase();
+      if (lower.contains('entrance') ||
+          lower.contains('main gate') ||
+          lower.contains('entry')) {
+        final dist = Geolocator.distanceBetween(
+          pos.latitude,
+          pos.longitude,
+          destination.latitude,
+          destination.longitude,
+        );
+        if (dist > 8) {
+          return (point: pos, label: candidate.name, isLiveGps: false);
+        }
+      }
+    }
+    final center = _configuredCenter;
+    if (center != null) {
+      return (point: center, label: 'Park Main Plaza', isLiveGps: false);
     }
     return null;
   }
 
-  Future<void> _openExternalDirections(ParkDiscoveryItem item) async {
-    final url = _effectiveDirectionsUrl(item);
-    if (url == null) return;
-    final launched = await openExternalUrl(url);
-    if (!launched && mounted) {
-      await Clipboard.setData(ClipboardData(text: url));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text('Directions link copied to clipboard.'),
-          ),
-        );
-    }
+  String _compassDirection(LatLng from, LatLng to) {
+    final lat1 = from.latitude * math.pi / 180;
+    final lat2 = to.latitude * math.pi / 180;
+    final dLng = (to.longitude - from.longitude) * math.pi / 180;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x =
+        math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    final bearing = (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+    const dirs = [
+      'north',
+      'northeast',
+      'east',
+      'southeast',
+      'south',
+      'southwest',
+      'west',
+      'northwest',
+    ];
+    return dirs[((bearing + 22.5) / 45).floor() % 8];
+  }
+
+  WalkingRoute _buildDirectInParkRoute({
+    required LatLng origin,
+    required LatLng destination,
+    required String originLabel,
+    required String destinationName,
+  }) {
+    final meters = Geolocator.distanceBetween(
+      origin.latitude,
+      origin.longitude,
+      destination.latitude,
+      destination.longitude,
+    );
+    final safeMeters = meters < 10 ? 15.0 : meters;
+    final seconds = (safeMeters / 1.25).clamp(60.0, 3600.0);
+    final heading = _compassDirection(origin, destination);
+    return WalkingRoute(
+      points: [origin, destination],
+      distanceMeters: safeMeters,
+      durationSeconds: seconds,
+      steps: [
+        RouteStep(
+          instruction:
+              'Start from $originLabel and head $heading along the park walkway',
+          distanceMeters: safeMeters,
+        ),
+        RouteStep(
+          instruction: 'Arrive at $destinationName',
+          distanceMeters: 0,
+        ),
+      ],
+    );
   }
 
   void _openAiAssistant() {
@@ -843,6 +902,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       _selected = item;
       _activeDirectionsItem = item;
       _route = null;
+      _routeOriginLabel = null;
       _routeError = null;
       _routing = false;
       _rerouting = false;
@@ -855,7 +915,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
       if (!item.hasDirections) {
         setState(
           () => _routeError =
-              'Add directions or GPS coordinates for "${item.name}" in CMS Admin to enable guided directions.',
+              'Add walking directions or GPS coordinates for "${item.name}" in CMS Admin to enable guided map directions.',
         );
       }
       return;
@@ -870,49 +930,71 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     if (destination == null) {
       setState(
         () => _routeError =
-            'Add this place’s latitude and longitude in the CMS to get directions.',
+            'Add this place’s latitude and longitude in the CMS to show walking directions on the map.',
       );
       return;
     }
     if (_visitorPosition == null || !_isNearPark(_visitorPosition!)) {
       await _locateVisitor();
       if (!mounted || requestId != _routeRequestId) return;
-      if (_visitorPosition == null) {
-        if (mounted) {
-          setState(
-            () => _routeError =
-                _locationMessage ??
-                'Allow location access to get walking directions.',
-          );
-        }
-        return;
+    }
+    final originInfo = _resolveInParkOrigin(destination);
+    if (originInfo == null) {
+      if (mounted) {
+        setState(
+          () => _routeError =
+              _locationMessage ??
+              'Allow location access to get live walking directions on the map.',
+        );
       }
+      return;
     }
     if (!mounted) return;
     setState(() {
       _routing = true;
       _routeError = null;
+      _routeOriginLabel = originInfo.isLiveGps
+          ? 'From your live location'
+          : 'From ${originInfo.label}';
     });
     try {
       final route = await _routingService.findWalkingRoute(
-        from: _visitorPosition!,
+        from: originInfo.point,
         to: destination,
         mode: _routeMode,
       );
       if (!mounted || requestId != _routeRequestId) return;
+      final resolvedRoute = route.points.length >= 2
+          ? route
+          : _buildDirectInParkRoute(
+              origin: originInfo.point,
+              destination: destination,
+              originLabel: originInfo.label,
+              destinationName: item.name,
+            );
       setState(() {
-        _route = route;
+        _route = resolvedRoute;
         _routing = false;
       });
-      if (_mapReady && route.points.isNotEmpty) {
-        _fitRoute(route);
+      if (_mapReady && resolvedRoute.points.isNotEmpty) {
+        _fitRoute(resolvedRoute);
       }
-    } catch (error) {
+    } catch (_) {
       if (!mounted || requestId != _routeRequestId) return;
+      final fallbackRoute = _buildDirectInParkRoute(
+        origin: originInfo.point,
+        destination: destination,
+        originLabel: originInfo.label,
+        destinationName: item.name,
+      );
       setState(() {
+        _route = fallbackRoute;
         _routing = false;
-        _routeError = error.toString().replaceFirst('Exception: ', '');
+        _routeError = null;
       });
+      if (_mapReady && fallbackRoute.points.isNotEmpty) {
+        _fitRoute(fallbackRoute);
+      }
     }
   }
 
@@ -1264,6 +1346,31 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                 width: 42,
                 height: 42,
                 child: const WonderlaUserLocationPin(),
+              )
+            else if (_route case final route? when route.points.isNotEmpty)
+              Marker(
+                point: route.points.first,
+                width: 34,
+                height: 34,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: wonderlaSuccess,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x400C1D3F),
+                        blurRadius: 8,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.directions_walk_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
               ),
           ],
         ),
@@ -1953,8 +2060,8 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
     ParkDiscoveryItem? item,
     WalkingRoute? route,
   }) {
-    final externalUrl = item == null ? null : _effectiveDirectionsUrl(item);
     final cmsNote = item?.directionsNote?.trim() ?? '';
+    final originLabel = _routeOriginLabel?.trim() ?? '';
     final distance = route == null ? null : _formatDistance(route.distanceMeters);
     final minutes = route == null ? null : (route.durationSeconds / 60).ceil();
 
@@ -2010,6 +2117,17 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                             fontSize: 15.5,
                           ),
                         ),
+                        if (originLabel.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            originLabel,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.82),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -2020,6 +2138,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                       _rerouteBannerTimer?.cancel();
                       setState(() {
                         _route = null;
+                        _routeOriginLabel = null;
                         _activeDirectionsItem = null;
                         _selected = null;
                         _routeError = null;
@@ -2067,7 +2186,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                   ),
                 ),
               ],
-              if (externalUrl != null && item != null) ...[
+              if (route != null && route.points.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -2075,11 +2194,11 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: wonderlaGold,
                       foregroundColor: wonderlaNavy,
-                      minimumSize: const Size(0, 42),
+                      minimumSize: const Size(0, 40),
                     ),
-                    onPressed: () => _openExternalDirections(item),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                    label: const Text('Open in Google Maps'),
+                    onPressed: () => _fitRoute(route),
+                    icon: const Icon(Icons.map_rounded, size: 17),
+                    label: const Text('Focus Route on Map'),
                   ),
                 ),
               ],
@@ -2224,7 +2343,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
                 style: const TextStyle(fontSize: 11, color: wonderlaMuted),
               ),
             ),
-        ] else if (!_routing && cmsNote.isEmpty && externalUrl == null)
+        ] else if (!_routing && cmsNote.isEmpty)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -2233,7 +2352,7 @@ class _ConfiguredParkMapScreenState extends State<ConfiguredParkMapScreen> {
               border: Border.all(color: wonderlaBorder),
             ),
             child: const Text(
-              'Add a walking directions note, Google Maps link, or GPS coordinates for this place in Admin CMS to display step-by-step directions here.',
+              'Add walking directions or GPS coordinates for this place in Admin CMS to display step-by-step directions on the map.',
               style: TextStyle(color: wonderlaMuted, fontSize: 12.5, height: 1.4),
             ),
           ),

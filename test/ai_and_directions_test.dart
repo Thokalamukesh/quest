@@ -135,7 +135,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Open in Google Maps'), findsOneWidget);
+      // Directions stay strictly inside the in-app Wonderla map — never suggest Google Maps.
+      expect(find.text('Open in Google Maps'), findsNothing);
+      expect(find.textContaining('Google Maps'), findsNothing);
     },
   );
 
